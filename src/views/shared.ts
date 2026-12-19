@@ -1,10 +1,14 @@
 import { h } from '../dom';
 import type { CrossIndex, LateDiscovery } from '../engine/crossref';
-import type { ID } from '../data/schema';
+import type { Dataset, ID } from '../data/schema';
+import type { DataSource } from '../data/load';
 import { fmtShort } from '../util';
 
 export interface ViewCtx {
   index: CrossIndex;
+  /** Dataset crudo (lo usa el editor para armar los cambios). */
+  data: Dataset;
+  source: DataSource;
 }
 
 export function artistLink(ctx: ViewCtx, id: ID) {

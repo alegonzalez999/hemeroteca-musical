@@ -1,28 +1,30 @@
 import { COLLECTIONS, type Dataset } from './schema';
 
-export type DataSource = 'private' | 'sample';
+export type DataSource = 'api' | 'private' | 'sample';
 
 /**
  * Carga el dataset en tiempo de ejecución (fetch), NO en tiempo de build.
  *
- * Orden de búsqueda:
- *   1. `public/data/private/*.json`  → tus datos reales (ignorado por git).
- *   2. `public/data/sample/*.json`   → dataset de ejemplo versionado.
- *
- * Con `VITE_DATA_SOURCE=sample` (lo usa `build:public` / el workflow de Pages)
- * ni siquiera se intenta leer la carpeta privada.
+ * Según `VITE_DATA_SOURCE`:
+ *   - `api`    → `/api/data/*.json`, que el Worker de Cloudflare lee de R2 (build:cf).
+ *                Si R2 todavía está vacío, cae al dataset de ejemplo.
+ *   - `sample` → solo el dataset de ejemplo (build:public / demo).
+ *   - `auto`   → `public/data/private/*.json` (tus datos en local) y si no, el ejemplo.
  *
  * Por qué fetch y no `import`: así los datos privados nunca quedan embebidos en
  * el bundle JS. Si la carpeta no está en el servidor, simplemente no existen.
  */
 export async function loadDataset(): Promise<{ data: Dataset; source: DataSource }> {
   const forced = import.meta.env.VITE_DATA_SOURCE as string | undefined;
-  if (forced !== 'sample') {
+  if (forced === 'api') {
+    const remote = await tryLoad('api/data');
+    if (remote) return { data: remote, source: 'api' };
+  } else if (forced !== 'sample') {
     const priv = await tryLoad('data/private');
     if (priv) return { data: priv, source: 'private' };
   }
   const sample = await tryLoad('data/sample');
-  if (!sample) throw new Error('No se pudo cargar ni data/private ni data/sample');
+  if (!sample) throw new Error('No se pudo cargar ningún dataset (ni R2, ni data/private, ni data/sample)');
   return { data: sample, source: 'sample' };
 }
 

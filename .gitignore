@@ -8,6 +8,8 @@ dist/
 # Tus JSON reales y tus fotos/entradas viven acá, solo en tu máquina (o en un backup aparte).
 public/data/private/
 public/media/private/
+# Imágenes generadas por `npm run media -- --local` (en producción viven en R2)
+public/media/
 # Originales sin procesar (antes de comprimir con scripts de v1.1)
 media-raw/
 
@@ -36,6 +38,8 @@ media-raw/
 
 # --- Entorno local ---
 .env
+.dev.vars
+.wrangler/
 .env.*
 !.env.example
 .DS_Store

@@ -1,4 +1,5 @@
 import './styles/main.css';
+import './styles/editor.css';
 import { h } from './dom';
 import { loadDataset } from './data/load';
 import { validateDataset } from './data/validate';
@@ -11,6 +12,7 @@ import { venueDetail, venuesList } from './views/venues';
 import { cdsView } from './views/cds';
 import { todoView } from './views/todo';
 import { artistPage, artistsList } from './views/artist';
+import { editorView } from './views/editor';
 
 const NAV = [
   ['recitales', 'Recitales'],
@@ -19,6 +21,7 @@ const NAV = [
   ['cds', 'CDs'],
   ['todo', 'To-Do'],
   ['artistas', 'Artistas'],
+  ['editar', 'Cargar'],
 ] as const;
 
 async function start() {
@@ -26,12 +29,14 @@ async function start() {
   const { data, source } = await loadDataset();
   const errors = validateDataset(data);
   if (errors.length) console.warn('Problemas en el dataset:', errors);
-  const ctx: ViewCtx = { index: buildIndex(data) };
+  const ctx: ViewCtx = { index: buildIndex(data), data, source };
 
   const nav = h('nav', { class: 'nav', 'aria-label': 'Secciones' }, NAV.map(([k, label]) => h('a', { href: `#/${k}`, dataset: { k } }, label)));
   const main = h('main', { id: 'main', tabindex: '-1' });
   const banner = [
-    source === 'sample' ? h('div', { class: 'banner' }, 'Estás viendo el dataset de ejemplo. Cargá tus datos en public/data/private/ (ver README).') : null,
+    source === 'sample'
+      ? h('div', { class: 'banner' }, import.meta.env.VITE_DATA_SOURCE === 'api' ? 'Todavía no hay datos propios en R2: estás viendo el dataset de ejemplo. Cargá el primero desde “Cargar”.' : 'Estás viendo el dataset de ejemplo. Cargá tus datos en public/data/private/ (ver README).')
+      : null,
     errors.length ? h('details', { class: 'banner banner--warn' }, h('summary', null, `${errors.length} problema(s) en los datos`), h('ul', null, errors.map((e) => h('li', null, e)))) : null,
   ];
   app.replaceChildren(h('header', { class: 'top' }, h('a', { class: 'brand', href: '#/recitales' }, 'Hemeroteca'), nav), h('div', null, banner), main);
@@ -63,6 +68,9 @@ async function start() {
         break;
       case 'artista':
         view = artistPage(ctx, id ?? '');
+        break;
+      case 'editar':
+        view = editorView(ctx, query);
         break;
       default:
         view = h('p', { class: 'empty' }, 'Sección inexistente. ', h('a', { href: '#/recitales' }, 'Ir a Recitales'));

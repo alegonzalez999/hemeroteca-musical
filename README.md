@@ -1,7 +1,9 @@
-# Hemeroteca musical · v1.0
+# Hemeroteca musical · v1.1
 
 Archivo personal de recitales, festivales, venues, CDs y To-Do, con fichas cruzadas por artista.
 Es una web estática (Vite + TypeScript, sin framework) que corre en local o en cualquier hosting estático.
+
+**Desde v1.1 se publica en Cloudflare:** un Worker sirve la app, los datos y las fotos viven en R2, y la sección **Cargar** permite agregar o editar recitales y discos con login de Google (Cloudflare Access). La guía paso a paso está en [`docs/cloudflare.md`](docs/cloudflare.md).
 
 ## Por qué Vite + TypeScript vanilla (sin React)
 
@@ -18,9 +20,11 @@ npm run dev        # http://localhost:5173
 npm test           # tests del motor de cruces y de la integridad de datos
 npm run build      # build en dist/ (con tus datos privados si existen)
 npm run preview    # sirve dist/
+npm run dev:cf     # app + Worker + R2 simulado (editor incluido), ver docs/cloudflare.md
+npm run media -- <id> <fotos>   # comprime y sube fotos a R2
 ```
 
-Requiere Node 20 o superior.
+Requiere Node 22.18 o superior (los scripts importan el validador en TypeScript directamente).
 
 ## Estructura
 
@@ -49,8 +53,14 @@ hemeroteca-musical/
 │  │  └─ modal.ts
 │  ├─ views/                ← recitales, mesa, venues, cds, todo, artista
 │  └─ styles/main.css
-├─ scripts/guard-public.mjs ← quita lo privado del build público y falla si algo se filtra
-└─ .github/workflows/pages.yml  ← deploy de la DEMO (manual)
+├─ worker/                 ← Worker de Cloudflare: API de datos, fotos y editor (Access)
+├─ wrangler.jsonc          ← config del Worker y del bucket R2
+├─ scripts/
+│  ├─ guard-public.mjs     ← quita lo privado del build público y falla si algo se filtra
+│  ├─ media.mjs            ← comprime fotos (WebP + miniatura, sin GPS) y las sube a R2
+│  └─ r2.mjs               ← sube/baja el dataset entre tu máquina y R2
+├─ docs/cloudflare.md      ← guía de configuración (R2, Access con Google, secrets)
+└─ .github/workflows/      ← ci.yml (tests) y pages.yml (demo en GitHub Pages, manual)
 ```
 
 ## Modelo de datos
