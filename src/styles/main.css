@@ -139,9 +139,8 @@ input[type='checkbox'] { accent-color: var(--accent); }
 .chips { display: inline-flex; gap: 0.3rem; flex-wrap: wrap; }
 
 /* ---------- Recitales ---------- */
-/* Listado compacto de postales: grilla densa pero "tirada sobre la mesa"
-   (cada postal con su inclinación, ver eventCard en views/events.ts). */
-.timeline { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 1.1rem 1.3rem; padding: 0 0.35rem; }
+/* Listado de recitales: una pila de postales por año (ver eventCard en views/events.ts). */
+.timeline { display: grid; gap: 0; }
 /* Año como titular de cartelera, con el número "calado" (solo contorno). */
 .timeline__year {
   grid-column: 1 / -1; margin: 0.9rem 0 -0.2rem; font-family: var(--font-display); font-weight: 400;
@@ -150,69 +149,46 @@ input[type='checkbox'] { accent-color: var(--accent); }
 }
 .timeline__year:first-child { margin-top: 0; }
 
-.postal {
-  --p-ink: #2a251d; --p-muted: #6b6253; --p-line: rgba(42, 37, 29, 0.22);
-  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.8rem;
-  min-height: 92px; padding: 0.55rem 0.7rem 0.55rem 0.85rem;
-  color: var(--p-ink); border-radius: 2px;
-  background:
-    linear-gradient(170deg, rgba(255, 255, 255, 0.38), transparent 45%),
-    radial-gradient(120% 90% at 100% 100%, rgba(140, 110, 60, 0.16), transparent 60%),
-    var(--paper);
-  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.3), 3px 4px 0 rgba(0, 0, 0, 0.45);
-  rotate: var(--tilt, 0deg); translate: 0 var(--nudge, 0px);
-  transition: rotate var(--dur) var(--ease-out), translate var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out);
-}
-.postal:hover, .postal:focus-visible {
-  text-decoration: none; z-index: 5; rotate: 0deg; translate: 0 -3px;
-  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.3), 7px 9px 0 rgba(0, 0, 0, 0.4);
-}
-/* Filete divisorio de postal entre "mensaje" y la zona de la estampilla/fotos. */
-.postal__text { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; padding-right: 0.8rem; border-right: 1px solid var(--p-line); align-self: stretch; justify-content: center; }
-.postal__meta time { white-space: nowrap; }
-.postal__meta { display: flex; gap: 0.45rem; align-items: center; font-family: var(--font-mono); font-size: 0.74rem; color: var(--p-muted); }
-.postal__title {
-  font-size: 1.04rem; line-height: 1.18;
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
-}
-.postal__venue, .postal__extra { font-family: var(--font-mono); font-size: 0.74rem; color: var(--p-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.postal .chip { border-color: var(--p-line); color: var(--p-muted); }
-.postal .chip--festival { color: #6d3aa0; border-color: rgba(109, 58, 160, 0.4); }
-.postal .chip--recital { color: #245f8c; border-color: rgba(36, 95, 140, 0.4); }
 
-/* Abanico de copias: apiladas en reposo (asoman ~22 px cada una), se abren hacia
-   arriba/izquierda con hover o foco. Solo se animan translate/rotate/scale → GPU, sin layout. */
-.postal__fan { --step: 22px; --size: 64px; position: relative; width: calc(var(--size) + 6px + (var(--n) - 1) * var(--step)); height: calc(var(--size) + 12px); }
-.postal__fan img {
-  position: absolute; right: 0; top: 0; width: var(--size); height: var(--size); object-fit: cover; box-sizing: content-box;
-  border: 3px solid #fffaf0; border-bottom-width: 9px; background: #ddd2bd;
-  box-shadow: 1px 2px 4px rgba(0, 0, 0, 0.35);
-  z-index: calc(var(--n) - var(--k));
-  translate: calc(var(--k) * var(--step) * -1) 0; rotate: var(--r);
-  transition: translate 0.4s var(--ease-spring), rotate 0.4s var(--ease-out), scale 0.4s var(--ease-out);
+/* Pila: cada postal sube --overlap px sobre la de arriba (margen negativo; el
+   padding-top compensa la primera fila). Sin row-gap: el solapamiento es exacto.
+   Como solo se tapa la foto de la postal de abajo, los datos siempre quedan visibles. */
+.pila {
+  --overlap: clamp(56px, 6.5vw, 84px);
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+  column-gap: 1.25rem; padding: calc(var(--overlap) + 0.4rem) 0.4rem 1.25rem;
 }
-.postal:is(:hover, :focus-visible) .postal__fan img {
-  translate: calc(var(--k) * -78px) -30px; rotate: calc(var(--r) * 0.4); scale: 1.4;
+.postal {
+  position: relative; display: flex; flex-direction: column; min-width: 0; margin-top: calc(-1 * var(--overlap));
+  color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 7px 7px 0;
+  box-shadow: 0 -2px 6px rgba(0, 0, 0, 0.35), var(--shadow-hard);
+  rotate: var(--tilt, 0deg); translate: var(--shift, 0px) 0;
+  transition: rotate var(--dur) var(--ease-out), translate var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out), border-color var(--dur);
 }
-.postal__more {
-  position: absolute; left: 0; bottom: 0; z-index: 9; padding: 0 0.3rem; border-radius: 2px;
-  font-family: var(--font-mono); font-size: 0.68rem; font-weight: 700; color: var(--paper); background: rgba(42, 37, 29, 0.85);
-  transition: opacity var(--dur);
+/* Sale de la pila: pasa por encima de todas, se endereza y sube un poco. */
+.postal:hover, .postal:focus-visible {
+  z-index: 999 !important; text-decoration: none; border-color: var(--accent);
+  rotate: 0deg; translate: 0 -10px; box-shadow: 0 14px 30px rgba(0, 0, 0, 0.55), var(--shadow-hard-hover);
 }
-.postal:is(:hover, :focus-visible) .postal__more { opacity: 0; }
-/* Sin fotos: estampilla con el año. */
+.postal__img { position: relative; aspect-ratio: 16 / 9; overflow: hidden; background: var(--panel-2); }
+.postal__img img { width: 100%; height: 100%; object-fit: cover; filter: saturate(0.8) contrast(1.05) sepia(0.12); transition: filter 0.5s var(--ease-out); }
+.postal:is(:hover, :focus-visible) .postal__img img { filter: none; }
+.postal__count {
+  position: absolute; right: 6px; bottom: 6px; padding: 0 0.35rem; border-radius: 2px;
+  font-family: var(--font-mono); font-size: 0.68rem; font-weight: 700; color: var(--paper); background: rgba(21, 19, 15, 0.75);
+}
 .postal__stamp {
-  display: grid; place-items: center; width: 54px; height: 62px; rotate: 4deg;
-  border: 2px dotted rgba(42, 37, 29, 0.45); outline: 3px solid rgba(255, 250, 240, 0.7); outline-offset: -6px;
-  font-family: var(--font-display); font-size: 1.35rem; letter-spacing: 0.04em; color: #a4561c;
+  position: absolute; inset: 0; display: grid; place-items: center;
+  font-family: var(--font-display); font-size: 2.6rem; letter-spacing: 0.05em; color: transparent; -webkit-text-stroke: 1px var(--muted);
 }
-/* Táctil: no hay hover → el abanico queda entreabierto para ver más de cada foto. */
-@media (hover: none) {
-  .postal__fan { --step: 28px; }
-}
+.postal__body { display: flex; flex-direction: column; gap: 0.12rem; padding: 0.5rem 0.2rem 0.6rem; min-width: 0; }
+.postal__meta { display: flex; gap: 0.45rem; align-items: center; font-family: var(--font-mono); font-size: 0.75rem; color: var(--muted); }
+.postal__meta time { white-space: nowrap; }
+.postal__title { font-size: 1.02rem; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.postal__venue { font-family: var(--font-mono); font-size: 0.74rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 480px) {
-  .postal__fan { --size: 50px; --step: 18px; }
-  .postal__meta { flex-wrap: wrap; row-gap: 0.15rem; }
+  .pila { --overlap: 110px; }
 }
 
 .tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--line); margin-bottom: 1rem; overflow-x: auto; }
@@ -302,6 +278,24 @@ input[type='checkbox'] { accent-color: var(--accent); }
 .modal__head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.75rem 1rem; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); }
 .modal__head h2 { margin: 0; }
 .modal__body { padding: 1rem; }
+/* Ampliación de la mesa: la polaroid entera, sin el panel del modal. */
+.modal--polaroid { width: auto; max-width: 96vw; max-height: 96vh; background: transparent; border: 0; box-shadow: none; overflow: visible; }
+.modal--polaroid .modal__head { position: fixed; top: 0.75rem; right: 0.75rem; padding: 0; border: 0; background: none; z-index: 2; }
+.modal--polaroid .modal__head h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.modal--polaroid .modal__close { color: var(--paper); background: rgba(21, 19, 15, 0.7); box-shadow: none; }
+.modal--polaroid .modal__body { padding: 1.5rem; }
+.polaroid {
+  margin: 0 auto; width: fit-content; max-width: 100%;
+  padding: clamp(10px, 2vw, 18px) clamp(10px, 2vw, 18px) 0; background: #f4efe6; border-radius: 2px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6), 0 2px 4px rgba(0, 0, 0, 0.4);
+  rotate: var(--rot, 0deg);
+}
+.polaroid img { max-width: min(88vw, 1100px); max-height: 72vh; width: auto; height: auto; min-width: min(80vw, 520px); object-fit: contain; }
+.polaroid__pie { padding: 0.7rem 0.2rem 1.1rem; min-height: 4.2rem; color: #3a3328; font-family: var(--font-mono); max-width: min(88vw, 1100px); }
+.polaroid__epigrafe { display: block; font-size: 1rem; }
+.polaroid__sub { display: block; font-size: 0.8rem; color: #6b6253; }
+.polaroid__sub a { color: #8a4a12; }
+.polaroid__notes { margin: 0.4rem 0 0; font-family: var(--font-body); font-size: 0.95rem; max-width: 60ch; white-space: pre-line; }
 .inspect { margin: 0; display: grid; gap: 0.75rem; }
 .inspect img, .inspect-img { max-height: 70vh; width: auto; margin: 0 auto; object-fit: contain; }
 

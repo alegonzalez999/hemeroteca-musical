@@ -11,10 +11,18 @@ import { prefersReducedMotion } from '../motion';
  * Hay un timeout de seguridad por si la animación no corre (pestaña oculta,
  * reduced-motion, CSS no cargado) para que el modal nunca quede trabado.
  */
-export function openModal(title: string, ...content: Child[]): HTMLDialogElement {
+export interface ModalOptions {
+  /** `polaroid`: sin panel ni cabecera, solo el contenido flotando sobre el fondo. */
+  variant?: 'polaroid';
+  style?: Record<string, string>;
+}
+
+export function openModal(title: string, ...rest: (Child | ModalOptions)[]): HTMLDialogElement {
+  const opts = isOpts(rest[0]) ? (rest.shift() as ModalOptions) : {};
+  const content = rest as Child[];
   const dlg = h(
     'dialog',
-    { class: 'modal', 'aria-label': title },
+    { class: `modal${opts.variant ? ` modal--${opts.variant}` : ''}`, 'aria-label': title, style: opts.style },
     h('header', { class: 'modal__head' }, h('h2', null, title), h('button', { class: 'btn btn--ghost modal__close', 'aria-label': 'Cerrar', onclick: () => closeAnimated(dlg) }, '✕')),
     h('div', { class: 'modal__body' }, content),
   );
@@ -30,6 +38,10 @@ export function openModal(title: string, ...content: Child[]): HTMLDialogElement
   document.body.append(dlg);
   dlg.showModal();
   return dlg;
+}
+
+function isOpts(x: unknown): x is ModalOptions {
+  return !!x && typeof x === 'object' && !(x instanceof Node) && !Array.isArray(x);
 }
 
 export function closeAnimated(dlg: HTMLDialogElement) {
