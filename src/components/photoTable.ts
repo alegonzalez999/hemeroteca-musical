@@ -3,6 +3,7 @@ import { mediaUrl } from '../media';
 import type { Photo } from '../data/schema';
 import { clamp, hash, rng } from '../util';
 import { openModal } from './modal';
+import { prefersReducedMotion } from '../motion';
 
 /**
  * Mesa de fotos estilo corcho.
@@ -51,6 +52,7 @@ export function photoTable({ photos, storageKey }: Options): HTMLElement {
   let positions: Record<string, Pos> = load(key);
   let zTop = Math.max(0, ...Object.values(positions).map((p) => p.z));
 
+  let shuffleTimer = 0;
   const board = h('div', { class: 'mesa', role: 'list', 'aria-label': 'Mesa de fotos' });
   const els = new Map<string, HTMLButtonElement>();
 
@@ -136,6 +138,11 @@ export function photoTable({ photos, storageKey }: Options): HTMLElement {
         save();
       }
       apply(el, positions[p.id]);
+      // "Asentar" la foto sobre la mesa: la escala vuelve de 1.04 a 1 con un rebote corto.
+      // Usa la propiedad individual `scale`, que compone con el `transform` inline sin pisarlo.
+      if (gesture.dragging && !prefersReducedMotion()) {
+        el.animate([{ scale: '1.04' }, { scale: '0.985', offset: 0.6 }, { scale: '1' }], { duration: 260, easing: 'ease-out' });
+      }
       if (!gesture.dragging && !cancelled) openPhoto(p);
     };
     el.addEventListener('pointerup', (e) => end(e, false));
@@ -162,6 +169,14 @@ export function photoTable({ photos, storageKey }: Options): HTMLElement {
   }
 
   const relayout = (fn: (p: TablePhoto, i: number) => Pos) => {
+    // Mezclar/Ordenar: las fotos se deslizan a su nuevo lugar en vez de saltar.
+    // La transición de left/top/transform vive en `.mesa.is-shuffling` y se apaga
+    // al terminar para que no interfiera con el arrastre (que pinta por rAF).
+    if (!prefersReducedMotion()) {
+      board.classList.add('is-shuffling');
+      clearTimeout(shuffleTimer);
+      shuffleTimer = window.setTimeout(() => board.classList.remove('is-shuffling'), 650);
+    }
     photos.forEach((p, i) => {
       positions[p.id] = fn(p, i);
       apply(els.get(p.id)!, positions[p.id]);

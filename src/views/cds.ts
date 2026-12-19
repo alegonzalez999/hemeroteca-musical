@@ -24,7 +24,7 @@ export function cdsView(ctx: ViewCtx, openId?: string): HTMLElement {
         h(
           'a',
           { class: 'cd', href: `#/cds/${c.id}` },
-          h('img', { src: mediaUrl(c.images.front?.thumb ?? c.images.front?.src ?? 'ph:' + c.title), alt: '', loading: 'lazy', decoding: 'async' }),
+          h('span', { class: 'cd__sleeve' }, h('img', { src: mediaUrl(c.images.front?.thumb ?? c.images.front?.src ?? 'ph:' + c.title), alt: '', loading: 'lazy', decoding: 'async' })),
           h('strong', null, c.title),
           h('span', { class: 'muted' }, `${name(c)} · ${c.year}`),
         ),
@@ -81,6 +81,10 @@ function openCd(ctx: ViewCtx, id: string) {
           'aria-selected': String(i === 0),
           onclick: (e: Event) => {
             big.src = mediaUrl(m.src);
+            // Reinicia el fundido de la imagen grande en cada cambio de cara.
+            big.classList.remove('is-swapping');
+            void big.offsetWidth;
+            big.classList.add('is-swapping');
             thumbs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-selected', String(b === e.currentTarget)));
           },
         },
