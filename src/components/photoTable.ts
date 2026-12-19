@@ -143,7 +143,7 @@ export function photoTable({ photos, storageKey }: Options): HTMLElement {
       if (gesture.dragging && !prefersReducedMotion()) {
         el.animate([{ scale: '1.04' }, { scale: '0.985', offset: 0.6 }, { scale: '1' }], { duration: 260, easing: 'ease-out' });
       }
-      if (!gesture.dragging && !cancelled) openPhoto(p);
+      if (!gesture.dragging && !cancelled) openPhoto(p, positions[p.id]?.r ?? 0);
     };
     el.addEventListener('pointerup', (e) => end(e, false));
     el.addEventListener('pointercancel', (e) => end(e, true));
@@ -151,7 +151,7 @@ export function photoTable({ photos, storageKey }: Options): HTMLElement {
     // Teclado: el click sintético de Enter/Espacio llega con detail === 0.
     // Los clicks de puntero ya se resolvieron en pointerup, así que los ignoramos.
     el.addEventListener('click', (e) => {
-      if (e.detail === 0) openPhoto(p);
+      if (e.detail === 0) openPhoto(p, positions[p.id]?.r ?? 0);
     });
     el.addEventListener('keydown', (e) => {
       const step = e.shiftKey ? 0.08 : 0.02;
@@ -221,20 +221,26 @@ export function photoTable({ photos, storageKey }: Options): HTMLElement {
   return h('section', { class: 'mesa-wrap' }, toolbar, photos.length ? board : h('p', { class: 'empty' }, 'Todavía no hay fotos cargadas para este evento.'));
 }
 
-function openPhoto(p: TablePhoto) {
+/**
+ * Ampliación: la MISMA polaroid de la mesa, en grande (marco de papel, borde inferior
+ * ancho y epígrafe), con la inclinación que tenía sobre la mesa reducida a la mitad.
+ * La imagen va completa (contain), sin el recorte 4:3 de la miniatura.
+ */
+function openPhoto(p: TablePhoto, rot: number) {
   openModal(
     p.caption ?? 'Foto',
+    { variant: 'polaroid', style: { '--rot': `${(rot / 2).toFixed(2)}deg` } },
     h(
       'figure',
-      { class: 'inspect' },
+      { class: 'polaroid' },
       h('img', { src: mediaUrl(p.src), alt: p.caption ?? '', decoding: 'async' }),
       h(
         'figcaption',
-        null,
-        p.caption ? h('strong', null, p.caption) : null,
-        p.subtitle ? h('div', { class: 'muted' }, p.href ? h('a', { href: p.href }, p.subtitle) : p.subtitle) : null,
-        p.notes ? h('p', null, p.notes) : null,
-        p.credit ? h('small', { class: 'muted' }, `Foto: ${p.credit}`) : null,
+        { class: 'polaroid__pie' },
+        h('strong', { class: 'polaroid__epigrafe' }, p.caption ?? '\u00a0'),
+        p.subtitle ? h('div', { class: 'polaroid__sub' }, p.href ? h('a', { href: p.href }, p.subtitle) : p.subtitle) : null,
+        p.notes ? h('p', { class: 'polaroid__notes' }, p.notes) : null,
+        p.credit ? h('small', { class: 'polaroid__sub' }, `Foto: ${p.credit}`) : null,
       ),
     ),
   );

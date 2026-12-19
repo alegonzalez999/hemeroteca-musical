@@ -48,7 +48,7 @@ async function start() {
   app.replaceChildren(h('header', { class: 'top' }, h('a', { class: 'brand', href: '#/recitales' }, 'Hemeroteca', h('small', { class: 'brand__sub' }, 'musical · archivo personal')), nav), h('div', null, banner), main);
 
   // Selectores de lo que "entra" escalonado al montar una vista.
-  const ENTER = '.page-head, .filters, .toolbar, .tabs, .timeline > *, .cd, .slot, .todo-card, .card, .venue-list > li, .artist-list > li, .stack > li, .tl__item, .ticket, .layer > .facts, .mesa__foto';
+  const ENTER = '.page-head, .filters, .toolbar, .tabs, .timeline__year, .pila > .postal, .cd, .slot, .todo-card, .card, .venue-list > li, .artist-list > li, .stack > li, .tl__item, .ticket, .layer > .facts, .mesa__foto';
   let lastPath = '';
 
   const render = () => {

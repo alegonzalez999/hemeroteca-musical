@@ -30,16 +30,18 @@ export function eventsList(ctx: ViewCtx): HTMLElement {
           norm(ctx.index.venues.get(e.venueId)?.name ?? '').includes(q) ||
           e.lineup.some((s) => norm(ctx.index.artists.get(s.artistId)?.artist.name ?? '').includes(q))),
     );
-    let lastYear = '';
+    // Una pila por año: el solapamiento se calcula dentro de cada pila.
+    const byYear = new Map<string, LiveEvent[]>();
+    for (const e of shown) {
+      const y = year(e.date);
+      if (!byYear.has(y)) byYear.set(y, []);
+      byYear.get(y)!.push(e);
+    }
     list.replaceChildren(
-      ...shown.flatMap((e) => {
-        const y = year(e.date);
-        const out: HTMLElement[] = [];
-        if (y !== lastYear) out.push(h('h2', { class: 'timeline__year' }, y));
-        lastYear = y;
-        out.push(eventCard(ctx, e));
-        return out;
-      }),
+      ...[...byYear].flatMap(([y, evs]) => [
+        h('h2', { class: 'timeline__year' }, y),
+        h('div', { class: 'pila' }, evs.map((e, i) => eventCard(ctx, e, evs.length - i))),
+      ]),
     );
     if (!shown.length) list.append(h('p', { class: 'empty' }, 'Ningún evento coincide con los filtros.'));
   };
@@ -92,46 +94,40 @@ export function eventsList(ctx: ViewCtx): HTMLElement {
   return h('div', null, pageHead('Recitales y festivales', `${events.length} eventos · ${ctx.index.lateDiscoveries.length} descubrimientos tardíos`), bar, list);
 }
 
-/** Cuántas fotos se apilan en la postal. Más no aporta y suma descargas. */
-const FAN_MAX = 3;
-
 /**
- * Postal del listado: texto a la izquierda (siempre legible) y a la derecha un
- * abanico de hasta 3 copias apiladas que se despliegan con hover/foco (en táctil
- * quedan algo abiertas de entrada, porque no hay hover).
+ * Postal del listado: foto arriba, datos abajo. Las postales de cada año forman
+ * una pila: cada una tapa la parte de arriba (la foto) de la que tiene debajo, así
+ * los datos de todas quedan a la vista y entran muchas más por pantalla. Al pasar
+ * el mouse (o con foco de teclado) la postal sale de la pila y se ve completa.
  *
- * La inclinación sale del hash del id: es estable entre visitas (no "baila" al
- * filtrar) y no necesita guardarse en ningún lado.
+ * `z`: las de arriba de la lista van por encima, como una pila real sobre la mesa.
+ * La inclinación sale del hash del id: estable entre visitas y al filtrar.
  */
-function eventCard(ctx: ViewCtx, e: LiveEvent) {
+function eventCard(ctx: ViewCtx, e: LiveEvent, z: number) {
   const venue = ctx.index.venues.get(e.venueId);
   const seen = e.lineup.filter((s) => s.status === 'visto').length;
   const late = e.lineup.filter((s) => slotBadge(ctx.index, e, s)?.later.length).length;
   const r = rng(hash(e.id));
-  const tilt = (r() * 2 - 1) * 1.6; // ±1,6°
-  const nudge = (r() * 2 - 1) * 4; // ±4 px en vertical
-  const fan = e.photos.slice(0, FAN_MAX);
+  const tilt = (r() * 2 - 1) * 1.4; // ±1,4°
+  const shift = (r() * 2 - 1) * 5; // ±5 px en horizontal
+  const cover = e.photos[0];
   return h(
     'a',
-    { class: 'postal', href: `#/recitales/${e.id}`, style: { '--tilt': `${tilt.toFixed(2)}deg`, '--nudge': `${nudge.toFixed(1)}px` } },
+    { class: 'postal', href: `#/recitales/${e.id}`, title: e.title, style: { '--tilt': `${tilt.toFixed(2)}deg`, '--shift': `${shift.toFixed(1)}px`, zIndex: String(z) } },
     h(
       'div',
-      { class: 'postal__text' },
+      { class: 'postal__img' },
+      cover ? h('img', { src: mediaUrl(cover.thumb ?? cover.src), alt: '', loading: 'lazy', decoding: 'async' }) : h('span', { class: 'postal__stamp' }, year(e.date)),
+      e.photos.length > 1 ? h('span', { class: 'postal__count' }, `${e.photos.length} fotos`) : null,
+    ),
+    h(
+      'div',
+      { class: 'postal__body' },
       h('div', { class: 'postal__meta' }, chip(e.type === 'festival' ? 'Festival' : 'Recital', e.type), h('time', { datetime: e.date }, fmtShort(e.date))),
       h('strong', { class: 'postal__title' }, e.title),
       h('span', { class: 'postal__venue' }, venue ? `${venue.name} · ${venue.city}` : ''),
-      e.type === 'festival' ? h('span', { class: 'postal__extra' }, `${seen}/${e.lineup.length} vistas`, late ? ` · ${late} desc. tardío${late > 1 ? 's' : ''}` : '') : null,
+      e.type === 'festival' ? h('span', { class: 'postal__venue' }, `${seen}/${e.lineup.length} bandas vistas`, late ? ` · ${late} descubrimiento${late > 1 ? 's' : ''} tardío${late > 1 ? 's' : ''}` : '') : null,
     ),
-    fan.length
-      ? h(
-          'div',
-          { class: 'postal__fan', style: { '--n': String(fan.length) }, 'aria-hidden': 'true' },
-          fan.map((p, k) =>
-            h('img', { src: mediaUrl(p.thumb ?? p.src), alt: '', loading: 'lazy', decoding: 'async', style: { '--k': String(k), '--r': `${((r() * 2 - 1) * 5).toFixed(1)}deg` } }),
-          ),
-          e.photos.length > FAN_MAX ? h('span', { class: 'postal__more' }, `+${e.photos.length - FAN_MAX}`) : null,
-        )
-      : h('div', { class: 'postal__stamp', 'aria-hidden': 'true' }, h('span', null, year(e.date))),
   );
 }
 
