@@ -1,0 +1,20 @@
+{
+  "name": "hemeroteca-musical",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Hemeroteca y catálogo musical personal: recitales, festivales, venues, CDs, To-Do y fichas cruzadas por artista.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "build:public": "tsc --noEmit && vite build && node scripts/guard-public.mjs",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "check": "tsc --noEmit && vitest run"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.3",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}

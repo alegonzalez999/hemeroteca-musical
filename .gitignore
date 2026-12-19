@@ -1,0 +1,46 @@
+# --- Dependencias y build ---
+node_modules/
+dist/
+*.tsbuildinfo
+.vite/
+
+# --- Datos y medios PRIVADOS: nunca al repo ---
+# Tus JSON reales y tus fotos/entradas viven acá, solo en tu máquina (o en un backup aparte).
+public/data/private/
+public/media/private/
+# Originales sin procesar (antes de comprimir con scripts de v1.1)
+media-raw/
+
+# --- Activos pesados / formatos de trabajo ---
+*.psd
+*.tif
+*.tiff
+*.heic
+*.heif
+*.raw
+*.cr2
+*.cr3
+*.nef
+*.arw
+*.dng
+*.mov
+*.mp4
+*.m4v
+*.wav
+*.flac
+*.zip
+*.7z
+*.glb
+*.gltf
+*.blend
+
+# --- Entorno local ---
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
+*.log
+.idea/
+.vscode/*
+!.vscode/extensions.json

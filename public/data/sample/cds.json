@@ -1,0 +1,70 @@
+[
+  {
+    "id": "cd-spoon-hot-thoughts",
+    "artistId": "art-spoon",
+    "title": "Hot Thoughts",
+    "year": 2017,
+    "format": "CD",
+    "label": "Matador",
+    "edition": "Edición estándar, digipak",
+    "origin": "Disquería de usados en Palermo",
+    "acquiredAt": "2019-06-08",
+    "images": {
+      "front": { "src": "ph:Hot Thoughts (portada)" },
+      "back": { "src": "ph:Hot Thoughts (contra)" },
+      "booklet": [ { "src": "ph:Librillo p.1" }, { "src": "ph:Librillo p.2" } ]
+    },
+    "tracklist": [
+      { "n": 1, "title": "Hot Thoughts" },
+      { "n": 2, "title": "WhisperI'lllistentohearit" },
+      { "n": 3, "title": "Do I Have to Talk You Into It" },
+      { "n": 4, "title": "First Caress" },
+      { "n": 5, "title": "Pink Up" },
+      { "n": 6, "title": "Can I Sit Next to You" },
+      { "n": 7, "title": "I Ain't the One" },
+      { "n": 8, "title": "Tear It Down" },
+      { "n": 9, "title": "Shotgun" },
+      { "n": 10, "title": "Us" }
+    ],
+    "notes": "Lo compré un año después de perdérmelos en el festival."
+  },
+  {
+    "id": "cd-emapm-la-sintesis",
+    "artistId": "art-emapm",
+    "title": "La síntesis O'Konor",
+    "year": 2017,
+    "format": "CD",
+    "label": "Laptra",
+    "origin": "Puesto de merch en Niceto",
+    "acquiredAt": "2017-11-24",
+    "images": { "front": { "src": "ph:La síntesis O'Konor" } },
+    "tracklist": [],
+    "notes": "Tracklist pendiente de cargar."
+  },
+  {
+    "id": "cd-radiohead-ok-computer",
+    "artistId": "art-radiohead",
+    "title": "OK Computer",
+    "year": 1997,
+    "format": "CD",
+    "label": "Parlophone",
+    "edition": "Reedición",
+    "origin": "Regalo de cumpleaños",
+    "acquiredAt": "2010-07-02",
+    "images": { "front": { "src": "ph:OK Computer" }, "back": { "src": "ph:OK Computer (contra)" } },
+    "tracklist": [
+      { "n": 1, "title": "Airbag" },
+      { "n": 2, "title": "Paranoid Android" },
+      { "n": 3, "title": "Subterranean Homesick Alien" },
+      { "n": 4, "title": "Exit Music (For a Film)" },
+      { "n": 5, "title": "Let Down" },
+      { "n": 6, "title": "Karma Police" },
+      { "n": 7, "title": "Fitter Happier" },
+      { "n": 8, "title": "Electioneering" },
+      { "n": 9, "title": "Climbing Up the Walls" },
+      { "n": 10, "title": "No Surprises" },
+      { "n": 11, "title": "Lucky" },
+      { "n": 12, "title": "The Tourist" }
+    ]
+  }
+]

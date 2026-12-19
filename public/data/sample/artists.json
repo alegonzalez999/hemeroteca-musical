@@ -1,0 +1,7 @@
+[
+  { "id": "art-the-killers", "name": "The Killers", "country": "US", "genres": ["rock", "new wave"], "status": "activo" },
+  { "id": "art-spoon", "name": "Spoon", "country": "US", "genres": ["indie rock"], "status": "activo" },
+  { "id": "art-khruangbin", "name": "Khruangbin", "country": "US", "genres": ["psicodelia", "funk"], "status": "activo" },
+  { "id": "art-emapm", "name": "Él Mató a un Policía Motorizado", "country": "AR", "genres": ["indie", "rock alternativo"], "status": "activo" },
+  { "id": "art-radiohead", "name": "Radiohead", "country": "UK", "genres": ["rock alternativo"], "status": "en-pausa", "notes": "Sin giras anunciadas al cargar el ejemplo." }
+]

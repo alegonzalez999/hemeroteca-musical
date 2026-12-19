@@ -1,0 +1,5 @@
+[
+  { "id": "ven-hipodromo-san-isidro", "name": "Hipódromo de San Isidro", "city": "San Isidro", "country": "AR", "lat": -34.4815, "lng": -58.5187, "kind": "predio", "notes": "Predio grande: llevar agua y calzado cómodo." },
+  { "id": "ven-niceto", "name": "Niceto Club", "city": "Buenos Aires", "country": "AR", "lat": -34.5866, "lng": -58.4371, "kind": "club" },
+  { "id": "ven-gran-rex", "name": "Teatro Gran Rex", "city": "Buenos Aires", "country": "AR", "lat": -34.6035, "lng": -58.3787, "kind": "teatro" }
+]

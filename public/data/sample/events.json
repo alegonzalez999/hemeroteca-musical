@@ -1,0 +1,74 @@
+[
+  {
+    "id": "evt-2017-11-emapm-niceto",
+    "type": "recital",
+    "title": "Él Mató a un Policía Motorizado en Niceto",
+    "date": "2017-11-24",
+    "venueId": "ven-niceto",
+    "lifeStage": "Facultad",
+    "context": "Fui con compañeros de la facu después del último parcial. Compré el CD en el puesto de merch a la salida.",
+    "ticket": { "kind": "fisico", "image": { "src": "ph:Ticket Niceto 2017" }, "sector": "Campo", "seller": "Boletería", "notes": "Ticket térmico, se está borrando: escanear." },
+    "photos": [
+      { "id": "ph-2017-emapm-01", "src": "ph:Escenario desde el fondo", "caption": "Desde el fondo, antes de que arranque" },
+      { "id": "ph-2017-emapm-02", "src": "ph:Luces rojas", "caption": "Primer tema", "notes": "Borrosa pero es la que más me gusta." },
+      { "id": "ph-2017-emapm-03", "src": "ph:Salida por Niceto Vega", "caption": "A la salida" }
+    ],
+    "lineup": [ { "artistId": "art-emapm", "status": "visto" } ]
+  },
+  {
+    "id": "evt-2018-03-festival-ejemplo",
+    "type": "festival",
+    "title": "Festival de ejemplo 2018",
+    "date": "2018-03-16",
+    "endDate": "2018-03-17",
+    "venueId": "ven-hipodromo-san-isidro",
+    "lifeStage": "Facultad",
+    "context": "Dos días de festival. El viernes elegí quedarme en el escenario principal y me perdí a Spoon, que tocaba a la misma hora en el escenario alternativo.",
+    "ticket": { "kind": "pulsera", "image": { "src": "ph:Pulsera 2 días" }, "price": 3200, "currency": "ARS", "seller": "Ticketera oficial", "notes": "Pulsera de tela con chip, todavía la tengo." },
+    "photos": [
+      { "id": "ph-2018-fest-01", "src": "ph:Entrada al predio", "caption": "Fila de ingreso, viernes" },
+      { "id": "ph-2018-fest-02", "src": "ph:Escenario principal", "caption": "The Killers", "notes": "Papelitos dorados en Mr. Brightside." },
+      { "id": "ph-2018-fest-03", "src": "ph:Atardecer en el predio", "caption": "Entre bandas" },
+      { "id": "ph-2018-fest-04", "src": "ph:Escenario alternativo", "caption": "Sábado, escenario alternativo" },
+      { "id": "ph-2018-fest-05", "src": "ph:Grilla impresa", "caption": "La grilla con mis marcas", "notes": "Spoon tachado: se superponía." }
+    ],
+    "lineup": [
+      { "artistId": "art-the-killers", "status": "visto", "day": "2018-03-16", "stage": "Principal", "time": "22:00" },
+      { "artistId": "art-spoon", "status": "ignorado", "day": "2018-03-16", "stage": "Alternativo", "time": "21:45", "notes": "Se superponía con The Killers." },
+      { "artistId": "art-khruangbin", "status": "no-visto", "day": "2018-03-17", "stage": "Alternativo", "time": "17:30", "notes": "Llegué tarde." },
+      { "artistId": "art-emapm", "status": "visto", "day": "2018-03-17", "stage": "Principal", "time": "19:10" }
+    ]
+  },
+  {
+    "id": "evt-2022-10-spoon-niceto",
+    "type": "recital",
+    "title": "Spoon en Niceto",
+    "date": "2022-10-14",
+    "venueId": "ven-niceto",
+    "lifeStage": "Primer laburo",
+    "context": "La revancha después de perdérmelos en 2018. Para ese momento ya tenía Hot Thoughts gastado.",
+    "ticket": { "kind": "digital", "image": { "src": "ph:QR entrada digital" }, "price": 9500, "currency": "ARS", "seller": "Ticketera online" },
+    "photos": [
+      { "id": "ph-2022-spoon-01", "src": "ph:Britt Daniel", "caption": "Cerca de la valla" },
+      { "id": "ph-2022-spoon-02", "src": "ph:Setlist pegada", "caption": "Setlist en el piso del escenario" },
+      { "id": "ph-2022-spoon-03", "src": "ph:Público", "caption": "Lleno" },
+      { "id": "ph-2022-spoon-04", "src": "ph:Marquesina", "caption": "La marquesina a la llegada" }
+    ],
+    "lineup": [ { "artistId": "art-spoon", "status": "visto" } ]
+  },
+  {
+    "id": "evt-2023-05-emapm-granrex",
+    "type": "recital",
+    "title": "Él Mató a un Policía Motorizado en el Gran Rex",
+    "date": "2023-05-20",
+    "venueId": "ven-gran-rex",
+    "lifeStage": "Primer laburo",
+    "context": "Teatro con butacas para una banda que siempre vi de parado.",
+    "ticket": { "kind": "fisico", "image": { "src": "ph:Ticket Gran Rex" }, "sector": "Pullman, fila 7" },
+    "photos": [
+      { "id": "ph-2023-emapm-01", "src": "ph:Vista desde pullman", "caption": "Desde el pullman" },
+      { "id": "ph-2023-emapm-02", "src": "ph:Bis final", "caption": "Bis" }
+    ],
+    "lineup": [ { "artistId": "art-emapm", "status": "visto" } ]
+  }
+]

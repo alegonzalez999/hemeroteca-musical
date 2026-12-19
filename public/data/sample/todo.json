@@ -1,0 +1,5 @@
+[
+  { "id": "todo-radiohead", "artistId": "art-radiohead", "priority": "antes-de-morir", "addedAt": "2012-01-01", "notes": "La deuda pendiente." },
+  { "id": "todo-spoon", "artistId": "art-spoon", "priority": "me-gustaria", "addedAt": "2018-03-20", "notes": "Me los perdí en el festival por la superposición." },
+  { "id": "todo-khruangbin", "artistId": "art-khruangbin", "priority": "si-se-da", "addedAt": "2018-03-20" }
+]
