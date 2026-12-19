@@ -24,6 +24,14 @@ export async function getSession(): Promise<Session> {
   }
 }
 
+let cached: Promise<Session> | undefined;
+/**
+ * Lo mismo que getSession pero se consulta una sola vez por carga de página. Lo usan
+ * las fichas públicas para mostrar el botón "Editar" solo a quien puede editar,
+ * sin pegarle a /admin en cada navegación.
+ */
+export const sessionOnce = () => (cached ??= getSession());
+
 export class SaveError extends Error {
   constructor(message: string, readonly problems: string[] = []) {
     super(message);
@@ -41,6 +49,20 @@ export async function saveChanges(changes: ChangeSet): Promise<void> {
   if (res.type === 'opaqueredirect') throw new SaveError('Se venció la sesión. Volvé a ingresar y guardá de nuevo.');
   const body = (await res.json().catch(() => ({}))) as { error?: string; problems?: string[] };
   if (!res.ok) throw new SaveError(body.error ?? `Error ${res.status}`, body.problems ?? []);
+}
+
+/** Sube una imagen ya comprimida. Idempotente: el nombre lleva el hash del original. */
+export async function uploadImage(key: string, blob: Blob): Promise<void> {
+  const res = await fetch(`${base}admin/api/upload?key=${encodeURIComponent(key)}`, {
+    method: 'POST',
+    redirect: 'manual',
+    credentials: 'same-origin',
+    headers: { 'content-type': blob.type },
+    body: blob,
+  });
+  if (res.type === 'opaqueredirect') throw new SaveError('Se venció la sesión. Volvé a ingresar y guardá de nuevo.');
+  const body = (await res.json().catch(() => ({}))) as { error?: string };
+  if (!res.ok) throw new SaveError(`No se pudo subir una imagen: ${body.error ?? `error ${res.status}`}`);
 }
 
 export const loginUrl = () => `${base}admin/login`;

@@ -119,6 +119,10 @@ input[type='checkbox'] { accent-color: var(--accent); }
 .btn:active { translate: 2px 2px; box-shadow: 1px 1px 0 rgba(0, 0, 0, 0.55); }
 .btn--ghost { background: transparent; box-shadow: none; }
 .btn--ghost:active { translate: 0 0; box-shadow: none; }
+.edit-btn[hidden] { display: none; }
+.detail-bar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 0.75rem; }
+.detail-bar .back { margin-bottom: 0; }
+.cd-detail .edit-btn { margin-top: 1rem; }
 
 /* Chips como sellos de goma: mayúsculas de máquina, borde fino, esquinas casi rectas. */
 .chip {
@@ -135,26 +139,81 @@ input[type='checkbox'] { accent-color: var(--accent); }
 .chips { display: inline-flex; gap: 0.3rem; flex-wrap: wrap; }
 
 /* ---------- Recitales ---------- */
-.timeline { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1rem; }
+/* Listado compacto de postales: grilla densa pero "tirada sobre la mesa"
+   (cada postal con su inclinación, ver eventCard en views/events.ts). */
+.timeline { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 1.1rem 1.3rem; padding: 0 0.35rem; }
 /* Año como titular de cartelera, con el número "calado" (solo contorno). */
 .timeline__year {
-  grid-column: 1 / -1; margin: 1.25rem 0 0; font-family: var(--font-display); font-weight: 400;
-  font-size: clamp(2.6rem, 6vw, 4rem); line-height: 1; letter-spacing: 0.04em;
+  grid-column: 1 / -1; margin: 0.9rem 0 -0.2rem; font-family: var(--font-display); font-weight: 400;
+  font-size: clamp(1.9rem, 4vw, 2.6rem); line-height: 1; letter-spacing: 0.04em;
   color: transparent; -webkit-text-stroke: 1px var(--muted); border-bottom: 1px solid var(--line);
 }
-.event-card {
-  display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
-  overflow: hidden; color: var(--ink); box-shadow: var(--shadow-hard);
-  transition: translate var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out), border-color var(--dur);
+.timeline__year:first-child { margin-top: 0; }
+
+.postal {
+  --p-ink: #2a251d; --p-muted: #6b6253; --p-line: rgba(42, 37, 29, 0.22);
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.8rem;
+  min-height: 92px; padding: 0.55rem 0.7rem 0.55rem 0.85rem;
+  color: var(--p-ink); border-radius: 2px;
+  background:
+    linear-gradient(170deg, rgba(255, 255, 255, 0.38), transparent 45%),
+    radial-gradient(120% 90% at 100% 100%, rgba(140, 110, 60, 0.16), transparent 60%),
+    var(--paper);
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.3), 3px 4px 0 rgba(0, 0, 0, 0.45);
+  rotate: var(--tilt, 0deg); translate: 0 var(--nudge, 0px);
+  transition: rotate var(--dur) var(--ease-out), translate var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out);
 }
-.event-card:hover { text-decoration: none; border-color: var(--accent); translate: -3px -3px; box-shadow: var(--shadow-hard-hover); }
-.event-card img, .event-card__noimg { aspect-ratio: 16 / 9; object-fit: cover; width: 100%; background: var(--panel-2); }
-/* Foto levemente "revelada" en reposo; color pleno al pasar el mouse. */
-.event-card img { filter: saturate(0.8) contrast(1.05) sepia(0.12); transition: filter 0.5s var(--ease-out), scale 0.6s var(--ease-out); }
-.event-card:hover img { filter: none; scale: 1.03; }
-.event-card__body strong { font-size: 1.1rem; }
-.event-card__body { display: flex; flex-direction: column; gap: 0.2rem; padding: 0.75rem; }
-.event-card__meta { display: flex; gap: 0.5rem; align-items: center; font-family: var(--font-mono); font-size: 0.8rem; color: var(--muted); }
+.postal:hover, .postal:focus-visible {
+  text-decoration: none; z-index: 5; rotate: 0deg; translate: 0 -3px;
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.3), 7px 9px 0 rgba(0, 0, 0, 0.4);
+}
+/* Filete divisorio de postal entre "mensaje" y la zona de la estampilla/fotos. */
+.postal__text { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; padding-right: 0.8rem; border-right: 1px solid var(--p-line); align-self: stretch; justify-content: center; }
+.postal__meta time { white-space: nowrap; }
+.postal__meta { display: flex; gap: 0.45rem; align-items: center; font-family: var(--font-mono); font-size: 0.74rem; color: var(--p-muted); }
+.postal__title {
+  font-size: 1.04rem; line-height: 1.18;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+}
+.postal__venue, .postal__extra { font-family: var(--font-mono); font-size: 0.74rem; color: var(--p-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.postal .chip { border-color: var(--p-line); color: var(--p-muted); }
+.postal .chip--festival { color: #6d3aa0; border-color: rgba(109, 58, 160, 0.4); }
+.postal .chip--recital { color: #245f8c; border-color: rgba(36, 95, 140, 0.4); }
+
+/* Abanico de copias: apiladas en reposo (asoman ~22 px cada una), se abren hacia
+   arriba/izquierda con hover o foco. Solo se animan translate/rotate/scale → GPU, sin layout. */
+.postal__fan { --step: 22px; --size: 64px; position: relative; width: calc(var(--size) + 6px + (var(--n) - 1) * var(--step)); height: calc(var(--size) + 12px); }
+.postal__fan img {
+  position: absolute; right: 0; top: 0; width: var(--size); height: var(--size); object-fit: cover; box-sizing: content-box;
+  border: 3px solid #fffaf0; border-bottom-width: 9px; background: #ddd2bd;
+  box-shadow: 1px 2px 4px rgba(0, 0, 0, 0.35);
+  z-index: calc(var(--n) - var(--k));
+  translate: calc(var(--k) * var(--step) * -1) 0; rotate: var(--r);
+  transition: translate 0.4s var(--ease-spring), rotate 0.4s var(--ease-out), scale 0.4s var(--ease-out);
+}
+.postal:is(:hover, :focus-visible) .postal__fan img {
+  translate: calc(var(--k) * -78px) -30px; rotate: calc(var(--r) * 0.4); scale: 1.4;
+}
+.postal__more {
+  position: absolute; left: 0; bottom: 0; z-index: 9; padding: 0 0.3rem; border-radius: 2px;
+  font-family: var(--font-mono); font-size: 0.68rem; font-weight: 700; color: var(--paper); background: rgba(42, 37, 29, 0.85);
+  transition: opacity var(--dur);
+}
+.postal:is(:hover, :focus-visible) .postal__more { opacity: 0; }
+/* Sin fotos: estampilla con el año. */
+.postal__stamp {
+  display: grid; place-items: center; width: 54px; height: 62px; rotate: 4deg;
+  border: 2px dotted rgba(42, 37, 29, 0.45); outline: 3px solid rgba(255, 250, 240, 0.7); outline-offset: -6px;
+  font-family: var(--font-display); font-size: 1.35rem; letter-spacing: 0.04em; color: #a4561c;
+}
+/* Táctil: no hay hover → el abanico queda entreabierto para ver más de cada foto. */
+@media (hover: none) {
+  .postal__fan { --step: 28px; }
+}
+@media (max-width: 480px) {
+  .postal__fan { --size: 50px; --step: 18px; }
+  .postal__meta { flex-wrap: wrap; row-gap: 0.15rem; }
+}
 
 .tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--line); margin-bottom: 1rem; overflow-x: auto; }
 /* Pestañas como solapas de carpeta de archivo. */

@@ -4,6 +4,7 @@ import type { Artist, Cd, CdFormat, EventType, LineupSlot, LiveEvent, SlotStatus
 import { SLOT_LABEL, TICKET_LABEL } from '../data/schema';
 import { getSession, loginUrl, logoutUrl, saveChanges, SaveError, type Session } from '../editor/api';
 import { compact, formatTracklist, parseTracklist, uniqueId } from '../editor/model';
+import { photosField, singleImageField, type Progress } from '../editor/imageFields';
 import { go } from '../router';
 import { buildIndex } from '../engine/crossref';
 import { norm } from '../util';
@@ -18,9 +19,10 @@ import { pageHead, type ViewCtx } from './shared';
  * falta crear) y el Worker lo aplica y valida contra todo el dataset.
  * Después recargamos la página: el índice de cruces se reconstruye con los datos nuevos.
  *
- * Las fotos, entradas y carátulas NO se suben desde acá: las procesa y sube
- * `npm run media` (comprime en tu máquina, que es mucho más rápido y no gasta datos
- * del celu). El editor conserva las imágenes que ya tenga el registro.
+ * Imágenes: fotos del recital, entrada y tapas de discos se eligen acá mismo. Se
+ * comprimen en el navegador al elegirlas y se suben a R2 recién al guardar
+ * (ver editor/imageFields.ts). Para cargas masivas (un festival con 200 fotos)
+ * sigue estando `npm run media`, que comprime en la compu y es más rápido.
  */
 
 type Kind = 'evento' | 'cd';
@@ -94,6 +96,11 @@ function renderSession(el: HTMLElement, form: HTMLFormElement, s: Session) {
 
 function field(label: string, control: HTMLElement, opts: { wide?: boolean; hint?: string } = {}) {
   return h('label', { class: `ed-field${opts.wide ? ' ed-field--wide' : ''}` }, h('span', null, label), control, opts.hint ? h('small', { class: 'muted' }, opts.hint) : null);
+}
+
+/** Como field() pero sin <label>: para controles compuestos (con botones o su propio label adentro). */
+function group(label: string, control: HTMLElement, opts: { wide?: boolean } = {}) {
+  return h('div', { class: `ed-field${opts.wide ? ' ed-field--wide' : ''}`, role: 'group', 'aria-label': label }, h('span', null, label), control);
 }
 
 function input(name: string, value: string | number | undefined, attrs: Record<string, unknown> = {}) {
@@ -180,18 +187,19 @@ function showError(msg: HTMLElement, err: unknown) {
   if (problems.length) msg.append(h('ul', { class: 'ed-error' }, problems.map((p) => h('li', null, p))));
 }
 
-async function submitChanges(form: HTMLFormElement, msg: HTMLElement, build: () => { changes: ChangeSet; goTo: string }) {
+/**
+ * `build` valida lo sincrónico primero (tira Error con un mensaje para el usuario)
+ * y después sube las imágenes nuevas; recién con todo arriba se guarda el JSON.
+ */
+async function submitChanges(form: HTMLFormElement, msg: HTMLElement, build: (progress: Progress) => Promise<{ changes: ChangeSet; goTo: string }>) {
   const btn = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
-  let built;
-  try {
-    built = build();
-  } catch (err) {
-    showError(msg, err);
-    return;
-  }
+  if (btn.disabled) return;
   btn.disabled = true;
-  msg.replaceChildren(h('p', { class: 'muted' }, 'Guardando…'));
+  const progress: Progress = (text) => msg.replaceChildren(h('p', { class: 'muted' }, text));
+  progress('Preparando…');
   try {
+    const built = await build(progress);
+    progress('Guardando…');
     await saveChanges(built.changes);
     location.hash = built.goTo;
     location.reload(); // reconstruye el índice de cruces con los datos nuevos
@@ -206,6 +214,8 @@ async function submitChanges(form: HTMLFormElement, msg: HTMLElement, build: () 
 // ---------------------------------------------------------------------------
 
 function cdForm(ctx: ViewCtx, cd?: Cd): HTMLFormElement {
+  const front = singleImageField('cds', cd?.images.front, 'Portada');
+  const back = singleImageField('cds', cd?.images.back, 'Contratapa');
   const { msg, bar } = actions(
     cd
       ? async () => {
@@ -236,12 +246,19 @@ function cdForm(ctx: ViewCtx, cd?: Cd): HTMLFormElement {
       field('Tracklist', textarea('tracklist', cd ? formatTracklist(cd.tracklist) : '', 8), { wide: true, hint: 'Un tema por línea. Ej: “1. Hot Thoughts 3:44”' }),
       field('Notas', textarea('notes', cd?.notes), { wide: true }),
     ),
+    h(
+      'fieldset',
+      null,
+      h('legend', null, 'Tapas'),
+      h('div', { class: 'ed-grid' }, group('Portada', front.el), group('Contratapa', back.el)),
+      h('p', { class: 'muted small' }, 'Las páginas del librillo, por ahora, con el script de fotos (npm run media).'),
+    ),
     bar,
   );
 
   form.addEventListener('submit', (e) => {
     e.preventDefault();
-    submitChanges(form, msg, () => {
+    submitChanges(form, msg, async (progress) => {
       const created: Artist[] = [];
       const taken = allIds(ctx);
       const artistId = resolveArtist(ctx, val(form, 'artist'), created, taken);
@@ -257,11 +274,19 @@ function cdForm(ctx: ViewCtx, cd?: Cd): HTMLFormElement {
         edition: val(form, 'edition'),
         origin: val(form, 'origin'),
         acquiredAt: val(form, 'acquiredAt'),
-        images: cd?.images ?? {},
+        images: {},
         tracklist: parseTracklist(val(form, 'tracklist')),
         notes: val(form, 'notes'),
       });
-      record.images = cd?.images ?? {}; // compact() no debe sacar el objeto de imágenes
+      // Imágenes al final: solo se suben si todo lo demás validó.
+      const images: Cd['images'] = { ...cd?.images };
+      const f = await front.collect(record.id, progress);
+      const b = await back.collect(record.id, progress);
+      if (f) images.front = f;
+      else delete images.front;
+      if (b) images.back = b;
+      else delete images.back;
+      record.images = images; // compact() no debe sacar el objeto de imágenes
       return { changes: { upsert: { ...(created.length ? { artists: created } : {}), cds: [record] } }, goTo: `#/cds/${record.id}` };
     });
   });
@@ -314,6 +339,14 @@ function eventForm(ctx: ViewCtx, ev?: LiveEvent): HTMLFormElement {
   const stages = [...new Set(ctx.data.events.map((e) => e.lifeStage).filter(Boolean))] as string[];
   const t = ev?.ticket;
 
+  // --- Imágenes ---
+  const photos = photosField(ev?.photos ?? []);
+  const ticketKind = select<string>('t_kind', [['', 'Sin datos'], ...(Object.entries(TICKET_LABEL) as [TicketKind, string][])], t?.kind);
+  // Elegir una foto de entrada sin tipo marcado asume "entrada física" (se puede cambiar).
+  const ticketImg = singleImageField('events', t?.image, 'Entrada', () => {
+    if (!ticketKind.value) ticketKind.value = 'fisico';
+  });
+
   const form = h(
     'form',
     { class: 'ed-form' },
@@ -332,6 +365,7 @@ function eventForm(ctx: ViewCtx, ev?: LiveEvent): HTMLFormElement {
       field('Etapa', input('lifeStage', ev?.lifeStage, { list: 'ed-stages', placeholder: 'Ej: Facultad' })),
       field('Contexto', textarea('context', ev?.context, 4), { wide: true, hint: 'Con quién fuiste, cómo llegaste, qué pasaba en ese momento.' }),
     ),
+    h('fieldset', null, h('legend', null, 'Fotos'), photos.el),
     h(
       'fieldset',
       null,
@@ -347,21 +381,21 @@ function eventForm(ctx: ViewCtx, ev?: LiveEvent): HTMLFormElement {
       h(
         'div',
         { class: 'ed-grid' },
-        field('Tipo', select<string>('t_kind', [['', 'Sin datos'], ...(Object.entries(TICKET_LABEL) as [TicketKind, string][])], t?.kind)),
+        field('Tipo', ticketKind),
         field('Precio', input('t_price', t?.price, { type: 'number', min: 0, step: 'any' })),
         field('Moneda', input('t_currency', t?.currency ?? 'ARS', { maxlength: 4 })),
         field('Vendedor', input('t_seller', t?.seller)),
         field('Sector', input('t_sector', t?.sector)),
         field('Notas', input('t_notes', t?.notes)),
       ),
-      h('p', { class: 'muted small' }, 'La foto de la entrada y las fotos del show se suben con el script de fotos (ver docs/cloudflare.md).'),
+      group('Imagen (entrada, pulsera o captura)', ticketImg.el, { wide: true }),
     ),
     bar,
   );
 
   form.addEventListener('submit', (e) => {
     e.preventDefault();
-    submitChanges(form, msg, () => {
+    submitChanges(form, msg, async (progress) => {
       const taken = allIds(ctx);
       const createdArtists: Artist[] = [];
       const createdVenues: Venue[] = [];
@@ -398,14 +432,21 @@ function eventForm(ctx: ViewCtx, ev?: LiveEvent): HTMLFormElement {
       if (!lineup.length) throw new Error('Agregá al menos una banda al line-up.');
 
       const tKind = val(form, 't_kind') as TicketKind | '';
-      const ticket: Ticket | undefined = tKind
-        ? compact({ kind: tKind, image: t?.image, price: num(val(form, 't_price')), currency: val(form, 't_currency'), seller: val(form, 't_seller'), sector: val(form, 't_sector'), notes: val(form, 't_notes') })
-        : undefined;
+      if (!tKind && ticketImg.hasImage()) throw new Error('Elegí el tipo de entrada (física, pulsera o digital) o quitá la imagen.');
 
       const date = val(form, 'date');
       const title = val(form, 'title');
+      const id = ev?.id ?? uniqueId('evt', `${date} ${title}`, taken);
+
+      // Con todo validado, recién ahora se suben las imágenes (ya con el id definitivo).
+      const photoList = await photos.collect(id, progress);
+      const image = tKind ? await ticketImg.collect(id, progress) : undefined;
+      const ticket: Ticket | undefined = tKind
+        ? compact({ kind: tKind, image, price: num(val(form, 't_price')), currency: val(form, 't_currency'), seller: val(form, 't_seller'), sector: val(form, 't_sector'), notes: val(form, 't_notes') })
+        : undefined;
+
       const record: LiveEvent = compact({
-        id: ev?.id ?? uniqueId('evt', `${date} ${title}`, taken),
+        id,
         type: val(form, 'type') as EventType,
         title,
         date,
@@ -414,7 +455,7 @@ function eventForm(ctx: ViewCtx, ev?: LiveEvent): HTMLFormElement {
         lifeStage: val(form, 'lifeStage'),
         context: val(form, 'context'),
         ticket,
-        photos: ev?.photos ?? [],
+        photos: photoList,
         lineup,
       });
 

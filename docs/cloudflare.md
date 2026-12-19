@@ -18,7 +18,7 @@ GitHub (código)  ──push──▶  Workers Builds  ──deploy──▶  Wo
 R2 "hemeroteca-musical"
   ├─ data/*.json              el archivo vivo (lo edita el editor y el script de fotos)
   ├─ history/<col>/<fecha>    copia automática antes de cada guardado
-  └─ media/...                fotos WebP + miniaturas (las sube `npm run media`)
+  └─ media/...                fotos WebP + miniaturas (las sube el editor o `npm run media`)
 ```
 
 **Por qué los datos van a R2 y no se commitean al repo:** al guardar desde el editor, el cambio se ve al instante, sin esperar un build de un minuto, y no hace falta darle a Cloudflare un token con permiso de escritura sobre tu GitHub. A cambio, el historial de los datos no queda en git. Para eso está `history/` en R2, y `npm run r2 -- pull-data` te baja una copia cuando quieras.
@@ -94,7 +94,11 @@ npm run r2 -- push-data          # valida y sube los 5 archivos (no pisa datos e
 npm run r2 -- pull-data backup/  # baja una copia de lo que hay en R2
 ```
 
-**Fotos, entradas y carátulas** (necesitás Node 22.18 o superior):
+**Editar un recital o disco que ya cargaste:** con la sesión iniciada, en la ficha del recital (o del disco) aparece el botón **✎ Editar**. También podés ir a **Cargar** y elegirlo en el desplegable de arriba. Si no ves el botón, entrá una vez a **Cargar → Ingresar con Google**: la sesión dura lo que tenga configurado Access (24 h por defecto).
+
+**Fotos desde la web:** en el formulario del recital está la sección **Fotos** (varias a la vez) y la imagen de la **Entrada**; en el de discos, **Portada** y **Contratapa**. Se comprimen en el navegador al elegirlas (WebP de 1600 px + miniatura de 480 px, sin GPS ni metadatos; en Safari salen en JPEG porque no sabe generar WebP) y se suben recién al tocar **Guardar**. Al quitar una foto ya guardada solo se saca del registro: el archivo queda en R2.
+
+**Cargas grandes** (un festival con 200 fotos, el librillo de un disco, la foto del venue vacío) siguen yendo más rápido con el script, que comprime en tu máquina (necesitás Node 22.18 o superior):
 
 ```bash
 npm install
@@ -137,5 +141,5 @@ Con unas 10.000 fotos procesadas (unos 3,3 GB), seguís dentro del plan gratis.
 ## Trade-offs y límites
 
 - **Guardado en varias colecciones:** no es atómico. Si un disco nuevo también crea un artista, se escriben dos archivos. Primero va el artista, así que si algo fallara a mitad de camino quedaría un artista sin usar, nunca un disco roto. Cada archivo se escribe con control de concurrencia (etag): si otra pestaña o el script guardaron en el medio, te pide recargar en vez de pisar.
-- **Las fotos no se suben desde la web todavía.** El script comprime en tu máquina, que es más rápido y no consume datos del celular. Subir desde el celular es un buen próximo paso: un endpoint `/admin/api/upload` que reciba la foto ya comprimida en el navegador.
+- **Fotos desde la web:** el navegador comprime de a una foto por vez (en un celular, ~0,3–1 s por foto y unos 50 MB de RAM mientras dura). El Worker (`/admin/api/upload`) solo acepta WebP/JPEG con firma válida, de hasta 4 MB, en rutas `media/<colección>/<id>/<hash>.webp|jpg`. Si subís fotos y no llegás a guardar, quedan archivos sueltos en R2 que no rompen nada.
 - **Videos:** R2 los puede guardar, pero para reproducirlos bien conviene Cloudflare Stream, que es pago, o clips cortos en MP4. Quedan para una versión futura.

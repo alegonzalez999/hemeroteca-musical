@@ -3,7 +3,7 @@ import { openModal } from '../components/modal';
 import { mediaUrl } from '../media';
 import type { Cd, Media } from '../data/schema';
 import { fmtDate, norm } from '../util';
-import { artistLink, pageHead, type ViewCtx } from './shared';
+import { artistLink, editorOnly, pageHead, type ViewCtx } from './shared';
 
 const state = { q: '', sort: 'artista' as 'artista' | 'año' | 'adquirido' };
 
@@ -122,6 +122,7 @@ function openCd(ctx: ViewCtx, id: string) {
         c.tracklist.length
           ? h('ol', { class: 'tracklist' }, c.tracklist.map((t) => h('li', { value: String(t.n) }, t.title, t.duration ? h('span', { class: 'muted' }, ` ${t.duration}`) : null)))
           : h('p', { class: 'muted' }, 'Sin tracklist cargado.'),
+        editorOnly(`#/editar?tipo=cd&id=${encodeURIComponent(c.id)}`, '✎ Editar disco'),
       ),
     ),
   );
