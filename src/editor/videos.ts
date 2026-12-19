@@ -96,13 +96,8 @@ function grabFrame(blob: Blob): Promise<{ poster?: Blob; duration?: number }> {
     v.onseeked = async () => {
       try {
         if (!v.videoWidth) throw new Error('sin imagen');
-        const bitmap = await createImageBitmap(v);
-        try {
-          const poster = await encode(bitmap, POSTER.size, POSTER.quality);
-          done(() => resolve({ poster, duration }));
-        } finally {
-          bitmap.close();
-        }
+        const poster = await captureFrame(v);
+        done(() => resolve({ poster, duration }));
       } catch {
         done(() => resolve({ duration }));
       }
@@ -110,6 +105,17 @@ function grabFrame(blob: Blob): Promise<{ poster?: Blob; duration?: number }> {
     v.onerror = () => done(() => (duration ? resolve({ duration }) : reject(new Error('no se pudo leer'))));
     v.src = url;
   });
+}
+
+/** Copia el cuadro que muestra ahora un <video> y lo comprime como imagen de tapa. */
+export async function captureFrame(v: HTMLVideoElement): Promise<Blob> {
+  if (!v.videoWidth) throw new Error('El navegador no puede mostrar este video (¿HEVC en Firefox?).');
+  const bitmap = await createImageBitmap(v);
+  try {
+    return await encode(bitmap, POSTER.size, POSTER.quality);
+  } finally {
+    bitmap.close();
+  }
 }
 
 export function fmtDuration(s?: number) {

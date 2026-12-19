@@ -1,5 +1,5 @@
 import { h } from '../dom';
-import { photoTable, type TablePhoto } from '../components/photoTable';
+import { photoTable, videoAsPhoto, type TablePhoto } from '../components/photoTable';
 import { fmtShort } from '../util';
 import { pageHead, type ViewCtx } from './shared';
 
@@ -10,10 +10,11 @@ import { pageHead, type ViewCtx } from './shared';
  */
 export function mesaView(ctx: ViewCtx, query: URLSearchParams): HTMLElement {
   const evId = query.get('evento') ?? '';
-  const events = [...ctx.index.eventsSorted].reverse().filter((e) => e.photos.length);
+  const events = [...ctx.index.eventsSorted].reverse().filter((e) => e.photos.length || e.videos?.length);
+  const count = (e: (typeof events)[number]) => e.photos.length + (e.videos?.length ?? 0);
   const pick = events.filter((e) => !evId || e.id === evId);
   const photos: TablePhoto[] = pick.flatMap((e) =>
-    e.photos.map((p) => ({ ...p, subtitle: `${e.title} · ${fmtShort(e.date)}`, href: `#/recitales/${e.id}` })),
+    [...e.photos, ...(e.videos ?? []).map(videoAsPhoto)].map((p) => ({ ...p, subtitle: `${e.title} · ${fmtShort(e.date)}`, href: `#/recitales/${e.id}` })),
   );
 
   const selector = h(
@@ -23,8 +24,8 @@ export function mesaView(ctx: ViewCtx, query: URLSearchParams): HTMLElement {
     h(
       'select',
       { onchange: (ev: Event) => (location.hash = `#/mesa${(ev.target as HTMLSelectElement).value ? '?evento=' + (ev.target as HTMLSelectElement).value : ''}`) },
-      h('option', { value: '' }, `Todas las fotos (${events.reduce((n, e) => n + e.photos.length, 0)})`),
-      events.map((e) => h('option', { value: e.id, selected: e.id === evId }, `${fmtShort(e.date)} — ${e.title} (${e.photos.length})`)),
+      h('option', { value: '' }, `Todo (${events.reduce((n, e) => n + count(e), 0)})`),
+      events.map((e) => h('option', { value: e.id, selected: e.id === evId }, `${fmtShort(e.date)} — ${e.title} (${count(e)})`)),
     ),
   );
 

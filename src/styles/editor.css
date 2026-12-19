@@ -99,3 +99,11 @@
 .ed-cover__opt input { position: absolute; opacity: 0; pointer-events: none; }
 .ed-cover__opt:has(input:checked) { outline: 3px solid var(--accent); }
 .ed-cover__opt:has(input:focus-visible) { outline: 3px dashed var(--accent); }
+
+/* Elegir la tapa de un clip */
+.ed-form .ed-video__frame { justify-self: center; font-size: 0.75rem; padding: 0.2rem 0.5rem; color: #3a3328; border-color: #d8ccb4; background: #fffaf0; }
+.frame-picker { display: grid; gap: 0.75rem; }
+.frame-picker__video { width: 100%; max-height: 60vh; background: #000; border-radius: 2px; }
+.frame-picker__bar { display: flex; gap: 0.5rem; align-items: center; }
+.frame-picker__range { flex: 1; accent-color: var(--accent); }
+.frame-picker__time { font-family: var(--font-mono); font-size: 0.85rem; min-width: 4.5ch; text-align: right; color: var(--muted); }

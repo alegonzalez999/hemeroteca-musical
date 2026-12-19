@@ -262,6 +262,16 @@ input[type='checkbox'] { accent-color: var(--accent); }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .mesa__foto:hover { box-shadow: 0 8px 22px rgba(0,0,0,.55); }
+/* Video en la mesa: misma polaroid, con un ▶ sobre la tapa y un borde de película arriba. */
+.mesa__foto--video img, .mesa__sin-tapa { filter: saturate(0.85); }
+.mesa__sin-tapa { display: block; width: 100%; aspect-ratio: 4 / 3; background: repeating-linear-gradient(0deg, #1a1814 0 2px, #111 2px 4px); }
+.mesa__play {
+  position: absolute; left: 50%; top: calc(50% - 9px); translate: -50% -50%; pointer-events: none;
+  display: grid; place-items: center; width: 46px; height: 46px; padding-left: 3px; border-radius: 50%;
+  font-size: 1.1rem; color: #f4efe6; background: rgba(21, 19, 15, 0.72); border: 2px solid #f4efe6;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); transition: background var(--dur), scale var(--dur) var(--ease-spring);
+}
+.mesa__foto--video:hover .mesa__play, .mesa__foto--video:focus-visible .mesa__play { background: var(--accent); color: #1b1408; scale: 1.08; }
 /* Mezclar/Ordenar: deslizamiento temporal (ver photoTable.relayout). */
 .mesa.is-shuffling .mesa__foto { transition: left 0.6s var(--ease-out), top 0.6s var(--ease-out), transform 0.6s var(--ease-out), box-shadow .15s; }
 .mesa__foto.is-dragging { cursor: grabbing; box-shadow: 0 18px 38px rgba(0,0,0,.6); will-change: transform; transition: none; }
@@ -302,36 +312,10 @@ input[type='checkbox'] { accent-color: var(--accent); }
 .polaroid__sub a { color: #8a4a12; }
 .polaroid__notes { margin: 0.4rem auto 0; font-family: var(--font-body); font-size: 0.95rem; max-width: 60ch; white-space: pre-line; text-align: left; }
 
-/* ---------- Videos: teles/VHS apoyadas en la mesa ---------- */
-.videos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 1.6rem 1.4rem; padding: 0.5rem 0.25rem 1rem; }
-.vhs {
-  margin: 0; padding: 10px 10px 0; background: #f4efe6; border-radius: 2px;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), var(--shadow-hard);
-  rotate: var(--tilt, 0deg); transition: rotate var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out);
-}
-.vhs:hover, .vhs:focus-within { rotate: 0deg; box-shadow: 0 14px 30px rgba(0, 0, 0, 0.55), var(--shadow-hard-hover); }
-/* La pantalla: negro con esquinas apenas redondeadas y un vidrio con scanlines sobre la tapa. */
-.vhs__screen { position: relative; aspect-ratio: 16 / 9; background: #0d0c0a; border-radius: 6px / 8px; overflow: hidden; }
-.vhs__screen video, .vhs__screen iframe { display: block; width: 100%; height: 100%; border: 0; background: #000; object-fit: contain; }
-.vhs__pie { display: grid; gap: 0.1rem; padding: 0.45rem 0.2rem 0.6rem; text-align: center; }
-.vhs__pie .epigrafe { font-size: 1.35rem; }
-.vhs__meta { font-family: var(--font-mono); font-size: 0.72rem; color: #6b6253; }
-.vhs__meta a { color: #8a4a12; }
-.yt-facade { position: absolute; inset: 0; padding: 0; border: 0; background: #000; cursor: pointer; }
-.yt-facade img { width: 100%; height: 100%; object-fit: cover; filter: saturate(0.75) contrast(1.05) sepia(0.15); transition: filter 0.4s var(--ease-out); }
-.yt-facade::after {
-  content: ''; position: absolute; inset: 0; pointer-events: none;
-  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.18) 0 1px, transparent 1px 3px), radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.45));
-}
-.yt-facade__play {
-  position: absolute; left: 50%; top: 50%; translate: -50% -50%; z-index: 1;
-  display: grid; place-items: center; width: 64px; height: 44px; padding-left: 4px; border-radius: 10px;
-  font-size: 1.4rem; color: var(--paper); background: rgba(21, 19, 15, 0.78); border: 2px solid var(--paper);
-  transition: background var(--dur), scale var(--dur) var(--ease-spring);
-}
-.yt-facade:hover img, .yt-facade:focus-visible img { filter: none; }
-.yt-facade:hover .yt-facade__play, .yt-facade:focus-visible .yt-facade__play { background: #c4302b; scale: 1.08; }
-.yt-facade:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+/* ---------- Videos dentro de la polaroid ampliada ---------- */
+.polaroid__media { display: block; max-width: min(88vw, 1100px); max-height: 72vh; min-width: min(80vw, 520px); background: #000; }
+.polaroid__media--yt { width: min(88vw, 1100px, calc(72vh * 16 / 9)); aspect-ratio: 16 / 9; height: auto; border: 0; }
+
 .inspect { margin: 0; display: grid; gap: 0.75rem; }
 .inspect img, .inspect-img { max-height: 70vh; width: auto; margin: 0 auto; object-fit: contain; }
 
