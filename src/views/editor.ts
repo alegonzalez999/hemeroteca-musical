@@ -1,7 +1,10 @@
 import { h } from '../dom';
 import type { ChangeSet } from '../data/changes';
-import type { Artist, Cd, CdFormat, EventType, LineupSlot, LiveEvent, SlotStatus, Ticket, TicketKind, Venue, VenueKind } from '../data/schema';
-import { SLOT_LABEL, TICKET_LABEL } from '../data/schema';
+import type { Artist, Cd, CdFormat, EventType, LineupSlot, LiveEvent, Photo, SlotStatus, Ticket, TicketKind, Venue, VenueKind, Video } from '../data/schema';
+import { COVER_TICKET, SLOT_LABEL, TICKET_LABEL } from '../data/schema';
+import { coverField } from '../editor/coverField';
+import { newVideoId, videosField } from '../editor/videoFields';
+import { coverOptions } from '../engine/cover';
 import { getSession, loginUrl, logoutUrl, saveChanges, SaveError, type Session } from '../editor/api';
 import { compact, formatTracklist, parseTracklist, uniqueId } from '../editor/model';
 import { photosField, singleImageField, type Progress } from '../editor/imageFields';
@@ -339,13 +342,30 @@ function eventForm(ctx: ViewCtx, ev?: LiveEvent): HTMLFormElement {
   const stages = [...new Set(ctx.data.events.map((e) => e.lifeStage).filter(Boolean))] as string[];
   const t = ev?.ticket;
 
-  // --- Imágenes ---
-  const photos = photosField(ev?.photos ?? []);
+  // --- Imágenes y videos ---
+  // La portada de la postal depende de los tres campos: cada uno avisa cuando cambia.
+  // (`refreshCover` arranca vacío porque los campos ya avisan mientras se construyen.)
+  let refreshCover = () => {};
+  const changed = () => refreshCover();
+  const photos = photosField(ev?.photos ?? [], changed);
+  const videos = videosField(ev?.videos ?? [], changed);
   const ticketKind = select<string>('t_kind', [['', 'Sin datos'], ...(Object.entries(TICKET_LABEL) as [TicketKind, string][])], t?.kind);
   // Elegir una foto de entrada sin tipo marcado asume "entrada física" (se puede cambiar).
-  const ticketImg = singleImageField('events', t?.image, 'Entrada', () => {
-    if (!ticketKind.value) ticketKind.value = 'fisico';
+  const ticketImg = singleImageField(
+    'events',
+    t?.image,
+    'Entrada',
+    () => {
+      if (!ticketKind.value) ticketKind.value = 'fisico';
+    },
+    changed,
+  );
+  const cover = coverField(ev?.cover, () => {
+    const ticketSrc = ticketImg.previewSrc();
+    return [...photos.coverChoices(), ...videos.coverChoices(), ...(ticketSrc ? [{ token: COVER_TICKET, src: ticketSrc, label: 'Entrada' }] : [])];
   });
+  refreshCover = cover.refresh;
+  refreshCover();
 
   const form = h(
     'form',
@@ -366,6 +386,7 @@ function eventForm(ctx: ViewCtx, ev?: LiveEvent): HTMLFormElement {
       field('Contexto', textarea('context', ev?.context, 4), { wide: true, hint: 'Con quién fuiste, cómo llegaste, qué pasaba en ese momento.' }),
     ),
     h('fieldset', null, h('legend', null, 'Fotos'), photos.el),
+    h('fieldset', null, h('legend', null, 'Videos'), videos.el),
     h(
       'fieldset',
       null,
@@ -390,6 +411,7 @@ function eventForm(ctx: ViewCtx, ev?: LiveEvent): HTMLFormElement {
       ),
       group('Imagen (entrada, pulsera o captura)', ticketImg.el, { wide: true }),
     ),
+    h('fieldset', null, h('legend', null, 'Imagen de la postal'), cover.el),
     bar,
   );
 
@@ -440,10 +462,12 @@ function eventForm(ctx: ViewCtx, ev?: LiveEvent): HTMLFormElement {
 
       // Con todo validado, recién ahora se suben las imágenes (ya con el id definitivo).
       const photoList = await photos.collect(id, progress);
+      const videoList = await videos.collect(id, progress);
       const image = tKind ? await ticketImg.collect(id, progress) : undefined;
       const ticket: Ticket | undefined = tKind
         ? compact({ kind: tKind, image, price: num(val(form, 't_price')), currency: val(form, 't_currency'), seller: val(form, 't_seller'), sector: val(form, 't_sector'), notes: val(form, 't_notes') })
         : undefined;
+      const coverId = resolveCover(cover.value(), id, photoList, videoList, ticket);
 
       const record: LiveEvent = compact({
         id,
@@ -456,6 +480,8 @@ function eventForm(ctx: ViewCtx, ev?: LiveEvent): HTMLFormElement {
         context: val(form, 'context'),
         ticket,
         photos: photoList,
+        videos: videoList.length ? videoList : undefined,
+        cover: coverId,
         lineup,
       });
 
@@ -466,6 +492,18 @@ function eventForm(ctx: ViewCtx, ev?: LiveEvent): HTMLFormElement {
     });
   });
   return form;
+}
+
+/**
+ * Token de portada elegido en el formulario → id definitivo (o undefined = automática).
+ * Las fotos y videos nuevos todavía no tenían id al elegirlos: se arma igual que en
+ * su `collect`. Si lo elegido no quedó en el registro (se quitó), vuelve a automática.
+ */
+function resolveCover(token: string, recordId: string, photos: Photo[], videos: Video[], ticket?: Ticket): string | undefined {
+  if (!token) return undefined;
+  const short = recordId.replace(/^evt-/, '');
+  const id = token.startsWith('new-ph:') ? `ph-${short}-${token.slice(7)}` : token.startsWith('new-') ? newVideoId(short, token) : token;
+  return coverOptions({ photos, videos, ticket }).some((o) => o.id === id) ? id : undefined;
 }
 
 function lineupRow(ctx: ViewCtx, s?: LineupSlot): HTMLElement {

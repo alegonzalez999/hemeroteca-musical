@@ -67,3 +67,32 @@ export async function uploadImage(key: string, blob: Blob): Promise<void> {
 
 export const loginUrl = () => `${base}admin/login`;
 export const logoutUrl = () => `${base}admin/logout`;
+
+/**
+ * Sube un clip de video. Usa XMLHttpRequest (y no fetch) porque es lo único que
+ * informa el avance de una SUBIDA: con 90 MB por datos móviles hace falta ver el %.
+ * XHR sigue los redirects solo: si la sesión de Access venció, el redirect a otro
+ * dominio termina en error de red, que se informa como tal.
+ */
+export function uploadVideo(key: string, blob: Blob, onProgress: (fraction: number) => void): Promise<void> {
+  return new Promise((ok, fail) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${base}admin/api/upload?key=${encodeURIComponent(key)}`);
+    xhr.withCredentials = true;
+    xhr.setRequestHeader('content-type', blob.type);
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+    xhr.onload = () => {
+      let body: { error?: string } = {};
+      try {
+        body = JSON.parse(xhr.responseText) as { error?: string };
+      } catch {
+        /* respuesta no JSON (p. ej. la pantalla de login de Access) */
+      }
+      if (xhr.status >= 200 && xhr.status < 300 && !body.error) ok();
+      else if (xhr.responseURL && !xhr.responseURL.includes('/admin/api/upload')) fail(new SaveError('Se venció la sesión. Volvé a ingresar y guardá de nuevo.'));
+      else fail(new SaveError(`No se pudo subir un video: ${body.error ?? `error ${xhr.status}`}`));
+    };
+    xhr.onerror = () => fail(new SaveError('Se cortó la subida del video (¿conexión o sesión vencida?). Probá de nuevo: lo que ya subió no se duplica.'));
+    xhr.send(blob);
+  });
+}

@@ -3,6 +3,8 @@ import { photoTable } from '../components/photoTable';
 import { openModal } from '../components/modal';
 import { mediaUrl } from '../media';
 import { slotBadge } from '../engine/crossref';
+import { eventCover } from '../engine/cover';
+import { videosLayer } from './videos';
 import { SLOT_LABEL, TICKET_LABEL, type LiveEvent } from '../data/schema';
 import { fmtDate, fmtRange, fmtShort, hash, norm, rng, year } from '../util';
 import { artistLink, chip, editorOnly, lateLink, pageHead, type ViewCtx } from './shared';
@@ -110,15 +112,26 @@ function eventCard(ctx: ViewCtx, e: LiveEvent, z: number) {
   const r = rng(hash(e.id));
   const tilt = (r() * 2 - 1) * 1.4; // ±1,4°
   const shift = (r() * 2 - 1) * 5; // ±5 px en horizontal
-  const cover = e.photos[0];
+  const cover = eventCover(e);
+  const nVideos = e.videos?.length ?? 0;
+  const counts = [e.photos.length > 1 ? `${e.photos.length} fotos` : '', nVideos ? `▶ ${nVideos}` : ''].filter(Boolean).join(' · ');
   return h(
     'a',
     { class: 'postal', href: `#/recitales/${e.id}`, title: e.title, style: { '--tilt': `${tilt.toFixed(2)}deg`, '--shift': `${shift.toFixed(1)}px`, zIndex: String(z) } },
     h(
       'div',
       { class: 'postal__img' },
-      cover ? h('img', { src: mediaUrl(cover.thumb ?? cover.src), alt: '', loading: 'lazy', decoding: 'async' }) : h('span', { class: 'postal__stamp' }, year(e.date)),
-      e.photos.length > 1 ? h('span', { class: 'postal__count' }, `${e.photos.length} fotos`) : null,
+      cover
+        ? h('img', {
+            src: mediaUrl(cover.src),
+            alt: '',
+            loading: 'lazy',
+            decoding: 'async',
+            class: cover.from === 'entrada' ? 'is-ticket' : null,
+            referrerpolicy: cover.src.startsWith('https:') ? 'no-referrer' : null,
+          })
+        : h('span', { class: 'postal__stamp' }, year(e.date)),
+      counts ? h('span', { class: 'postal__count' }, counts) : null,
     ),
     h(
       'div',
@@ -135,6 +148,7 @@ function eventCard(ctx: ViewCtx, e: LiveEvent, z: number) {
 
 const LAYERS = [
   ['fotos', 'Fotos'],
+  ['videos', 'Videos'],
   ['contexto', 'Año y contexto'],
   ['entrada', 'Entrada'],
   ['lineup', 'Venue y line-up'],
@@ -151,17 +165,19 @@ export function eventDetail(ctx: ViewCtx, id: string, query: URLSearchParams): H
   const tabs = h(
     'nav',
     { class: 'tabs', role: 'tablist', 'aria-label': 'Capas de la ficha' },
-    LAYERS.map(([k, label]) => h('a', { role: 'tab', class: 'tab', href: `#/recitales/${e.id}?capa=${k}`, 'aria-selected': String(k === layer) }, label)),
+    LAYERS.map(([k, label]) =>
+      h('a', { role: 'tab', class: 'tab', href: `#/recitales/${e.id}?capa=${k}`, 'aria-selected': String(k === layer) }, label, k === 'videos' && e.videos?.length ? ` (${e.videos.length})` : null),
+    ),
   );
 
-  const body =
-    layer === 'fotos'
-      ? photoTable({ photos: e.photos, storageKey: e.id })
-      : layer === 'contexto'
-        ? contextLayer(e)
-        : layer === 'entrada'
-          ? ticketLayer(e)
-          : lineupLayer(ctx, e);
+  const layers: Record<Layer, () => HTMLElement> = {
+    fotos: () => photoTable({ photos: e.photos, storageKey: e.id }),
+    videos: () => videosLayer(e),
+    contexto: () => contextLayer(e),
+    entrada: () => ticketLayer(e),
+    lineup: () => lineupLayer(ctx, e),
+  };
+  const body = layers[layer]();
 
   return h(
     'article',

@@ -3,12 +3,13 @@
  *
  *   /                      → la app estática (dist/), servida por Workers Static Assets
  *   GET  /api/data/:c.json → colecciones JSON guardadas en R2 (lectura pública)
- *   GET  /media/*          → fotos, entradas y carátulas guardadas en R2 (con caché en el borde)
+ *   GET  /media/*          → fotos, entradas y carátulas guardadas en R2 (con caché en el borde);
+ *                            los clips de video se sirven por rangos (Range → 206), sin caché
  *   /admin/*               → protegido por Cloudflare Access (login con Google)
  *     GET  /admin/login    → después del login de Access vuelve al editor
  *     GET  /admin/api/me   → quién soy (lo usa el editor para saber si puede guardar)
  *     POST /admin/api/save → aplica un lote de cambios validado (ver src/data/changes.ts)
- *     POST /admin/api/upload?key=media/... → guarda una imagen ya comprimida por el navegador
+ *     POST /admin/api/upload?key=media/... → guarda una imagen ya comprimida o un clip de video
  *
  * Layout del bucket R2:
  *   data/<coleccion>.json              ← el dataset vivo
@@ -18,7 +19,7 @@
 import { COLLECTIONS, type CollectionName, type Dataset } from '../src/data/schema';
 import { applyChanges, parseChangeSet } from '../src/data/changes';
 import { authenticate, type AccessEnv } from './access';
-import { checkUploadKey, MAX_UPLOAD_BYTES, sniffImage } from './upload';
+import { checkUploadKey, contentRange, MAX_UPLOAD_BYTES, MAX_VIDEO_BYTES, sniffImage, sniffVideo } from './upload';
 
 export interface Env extends AccessEnv {
   ASSETS: Fetcher;
@@ -75,6 +76,7 @@ async function getData(file: string, req: Request, env: Env): Promise<Response> 
 
 async function getMedia(key: string, req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   if (key.includes('..') || key.includes('//')) return new Response('Ruta inválida', { status: 400 });
+  if (/\.(mp4|webm)$/.test(key)) return getVideo(key, req, env);
 
   // Caché del borde: cada imagen sale de R2 una vez por datacenter y después se sirve de ahí.
   const cache = caches.default;
@@ -94,6 +96,37 @@ async function getMedia(key: string, req: Request, env: Env, ctx: ExecutionConte
   return req.method === 'HEAD' ? new Response(null, { headers }) : res;
 }
 
+/**
+ * Videos: el <video> pide el archivo por pedazos (Range) para arrancar rápido y poder
+ * adelantar; Safari directamente no reproduce si no recibe 206. R2 entiende el header
+ * Range solo. No pasan por la caché del borde: la Cache API no guarda respuestas 206 y
+ * meter 90 MB enteros para servir de a pedazos no vale la pena en un archivo personal.
+ */
+async function getVideo(key: string, req: Request, env: Env): Promise<Response> {
+  let obj: R2ObjectBody | R2Object | null;
+  try {
+    obj = await env.BUCKET.get(key, { range: req.headers.has('If-Range') ? undefined : req.headers, onlyIf: req.headers });
+  } catch (err) {
+    if (String((err as Error).message).endsWith('(10039)')) {
+      const head = await env.BUCKET.head(key);
+      if (!head) return new Response('No encontrado', { status: 404 });
+      return new Response('Rango inválido', { status: 416, headers: { 'content-range': `bytes */${head.size}` } });
+    }
+    throw err;
+  }
+  if (!obj) return new Response('No encontrado', { status: 404 });
+  const headers = new Headers();
+  obj.writeHttpMetadata(headers);
+  headers.set('etag', obj.httpEtag);
+  headers.set('accept-ranges', 'bytes');
+  headers.set('cache-control', 'public, max-age=31536000, immutable');
+  if (!('body' in obj)) return new Response(null, { status: 304, headers });
+  const range = contentRange(obj.range as Parameters<typeof contentRange>[0], obj.size);
+  if (range) headers.set('content-range', range);
+  if (req.method === 'HEAD') return new Response(null, { status: range ? 206 : 200, headers });
+  return new Response(obj.body, { status: range ? 206 : 200, headers });
+}
+
 // ---------- Escritura ----------
 
 const sameOrigin = (req: Request) => {
@@ -108,6 +141,7 @@ async function upload(req: Request, env: Env, email: string): Promise<Response> 
   if (!check.ok) return json({ error: check.error }, 400);
   // Un form HTML cross-site no puede mandar image/*: esto también cierra la puerta al CSRF.
   if ((req.headers.get('content-type') ?? '') !== check.contentType) return json({ error: `Se espera ${check.contentType}` }, 415);
+  if (check.video) return uploadVideo(req, env, email, key, check.contentType);
   const declared = Number(req.headers.get('content-length') ?? 0);
   if (declared > MAX_UPLOAD_BYTES) return json({ error: 'La imagen pesa demasiado (máx. 4 MB ya comprimida)' }, 413);
 
@@ -121,6 +155,35 @@ async function upload(req: Request, env: Env, email: string): Promise<Response> 
     httpMetadata: { contentType: check.contentType },
     customMetadata: { uploadedBy: email, uploadedAt: new Date().toISOString() },
   });
+  return json({ ok: true, key, existed: false });
+}
+
+/**
+ * Un clip puede pesar ~90 MB: NO se lee entero en memoria (un Worker tiene 128 MB).
+ * El cuerpo va directo del request a R2 (pipe nativo, casi sin CPU) y después se
+ * leen 16 bytes de lo guardado para confirmar que es un video de verdad.
+ */
+async function uploadVideo(req: Request, env: Env, email: string, key: string, contentType: string): Promise<Response> {
+  const declared = Number(req.headers.get('content-length') ?? NaN);
+  if (!Number.isFinite(declared) || declared <= 0) return json({ error: 'Falta el tamaño del archivo (Content-Length)' }, 411);
+  if (declared > MAX_VIDEO_BYTES) return json({ error: 'El video pesa demasiado (máx. 95 MB). Recortalo o subilo a YouTube.' }, 413);
+  if (!req.body) return json({ error: 'Archivo vacío' }, 400);
+  if (await env.BUCKET.head(key)) return json({ ok: true, key, existed: true });
+
+  const { readable, writable } = new FixedLengthStream(declared);
+  const [, put] = await Promise.all([
+    req.body.pipeTo(writable),
+    env.BUCKET.put(key, readable, {
+      httpMetadata: { contentType },
+      customMetadata: { uploadedBy: email, uploadedAt: new Date().toISOString() },
+    }),
+  ]);
+  const head = await env.BUCKET.get(key, { range: { offset: 0, length: 16 } });
+  const first = head && 'body' in head ? new Uint8Array(await head.arrayBuffer()) : new Uint8Array();
+  if (!put || sniffVideo(first) !== contentType) {
+    await env.BUCKET.delete(key);
+    return json({ error: 'El archivo no es un video MP4/MOV o WebM' }, 415);
+  }
   return json({ ok: true, key, existed: false });
 }
 

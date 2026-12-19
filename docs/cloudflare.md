@@ -12,7 +12,7 @@ Lleva unos 30 minutos y se hace una sola vez. Al final vas a tener:
 GitHub (código)  ──push──▶  Workers Builds  ──deploy──▶  Worker "hemeroteca-musical"
                                                           ├─ /             app estática (dist/)
                                                           ├─ /api/data/*   JSON desde R2 (lectura pública)
-                                                          ├─ /media/*      fotos desde R2 (caché en el borde)
+                                                          ├─ /media/*      fotos (caché en el borde) y clips de video (por rangos) desde R2
                                                           └─ /admin/*      🔒 Cloudflare Access (Google)
                                                                └─ /admin/api/save → valida y escribe en R2
 R2 "hemeroteca-musical"
@@ -98,6 +98,14 @@ npm run r2 -- pull-data backup/  # baja una copia de lo que hay en R2
 
 **Fotos desde la web:** en el formulario del recital está la sección **Fotos** (varias a la vez) y la imagen de la **Entrada**; en el de discos, **Portada** y **Contratapa**. Se comprimen en el navegador al elegirlas (WebP de 1600 px + miniatura de 480 px, sin GPS ni metadatos; en Safari salen en JPEG porque no sabe generar WebP) y se suben recién al tocar **Guardar**. Al quitar una foto ya guardada solo se saca del registro: el archivo queda en R2.
 
+**Videos:** en el formulario del recital está la sección **Videos**, con dos caminos:
+- **+ Subir clip:** clips cortos del celu (MP4, MOV del iPhone o WebM) de hasta **95 MB**, que es aproximadamente 1 minuto en 1080p o 2 minutos en 720p. No se recomprimen: se suben tal cual al tocar **Guardar**, con el porcentaje de avance. El navegador saca un cuadro a ~1 s para usarlo de tapa.
+- **+ Link de YouTube:** pegás el link (sirven `youtu.be/…`, `youtube.com/watch?v=…`, shorts y lives, con o sin `?t=` para que arranque en un segundo puntual). Para temas o shows enteros, subilos a YouTube como **no listados**: no aparecen en búsquedas ni en tu canal, pero se ven con el link.
+
+En la ficha, la pestaña **Videos** muestra los clips con la tapa y sin descargar nada hasta que tocás play. Los de YouTube se cargan desde `youtube-nocookie.com` recién al tocarlos.
+
+**Imagen de la postal:** al final del formulario elegís qué imagen se ve en el listado de recitales: una foto, un video o la entrada. Si dejás **Automática**, usa la primera foto, después el primer video y, si no hay ninguno, la imagen de la entrada.
+
 **Cargas grandes** (un festival con 200 fotos, el librillo de un disco, la foto del venue vacío) siguen yendo más rápido con el script, que comprime en tu máquina (necesitás Node 22.18 o superior):
 
 ```bash
@@ -142,4 +150,6 @@ Con unas 10.000 fotos procesadas (unos 3,3 GB), seguís dentro del plan gratis.
 
 - **Guardado en varias colecciones:** no es atómico. Si un disco nuevo también crea un artista, se escriben dos archivos. Primero va el artista, así que si algo fallara a mitad de camino quedaría un artista sin usar, nunca un disco roto. Cada archivo se escribe con control de concurrencia (etag): si otra pestaña o el script guardaron en el medio, te pide recargar en vez de pisar.
 - **Fotos desde la web:** el navegador comprime de a una foto por vez (en un celular, ~0,3–1 s por foto y unos 50 MB de RAM mientras dura). El Worker (`/admin/api/upload`) solo acepta WebP/JPEG con firma válida, de hasta 4 MB, en rutas `media/<colección>/<id>/<hash>.webp|jpg`. Si subís fotos y no llegás a guardar, quedan archivos sueltos en R2 que no rompen nada.
-- **Videos:** R2 los puede guardar, pero para reproducirlos bien conviene Cloudflare Stream, que es pago, o clips cortos en MP4. Quedan para una versión futura.
+- **Videos subidos (clips):** el plan gratis corta cualquier request de más de 100 MB, así que el tope es 95 MB por clip y el navegador avisa antes de subir. El Worker no lee el video en memoria: lo pasa directo a R2 y después revisa los primeros bytes (borra el archivo si no es MP4/MOV/WebM). Se sirven por rangos (`Range` → `206`), que es lo que necesitan Safari y el botón de adelantar, sin caché del borde. **Espacio:** 10 GB gratis son unos 100 clips de 90 MB. Si un video es largo, conviene YouTube.
+- **Formato del iPhone:** si la cámara graba en "Alta eficiencia" (HEVC), Safari y Chrome en Mac/Windows/Android lo reproducen pero Firefox puede que no, y el clip queda sin tapa si el navegador no puede leerlo. "Más compatible" (H.264) anda en todos lados.
+- **YouTube:** la miniatura de la tapa se pide a `i.ytimg.com` (sin referrer). El reproductor recién se crea al tocar la tapa: cada uno carga ~1 MB de JS de YouTube.

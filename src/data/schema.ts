@@ -2,7 +2,7 @@
  * Modelo de datos relacional de la hemeroteca.
  *
  * Reglas:
- * - Cada entidad tiene un `id` único y estable (slug con prefijo: art-, ven-, evt-, cd-, todo-, ph-).
+ * - Cada entidad tiene un `id` único y estable (slug con prefijo: art-, ven-, evt-, cd-, todo-, ph-, vid-).
  *   No cambies un id una vez usado: es la clave de todos los cruces y de las posiciones
  *   guardadas en la mesa de fotos.
  * - Las relaciones son siempre por id (artistId, venueId, eventId). Nada se duplica:
@@ -31,6 +31,35 @@ export interface Photo extends Media {
   id: ID;
   takenAt?: ISODate;
 }
+
+/**
+ * Video de un recital. Dos orígenes:
+ *  - `clip`: archivo corto del celular guardado en R2 (`src` = `media/events/<id>/<hash>.mp4`).
+ *    `poster` es un cuadro del video ya comprimido como imagen (lo genera el editor).
+ *  - `youtube`: link a YouTube (idealmente "no listado"). Se guarda solo el id del video
+ *    (11 caracteres) y, si el link lo traía, el segundo de inicio.
+ */
+interface VideoBase {
+  id: ID;
+  caption?: string;
+  takenAt?: ISODate;
+}
+export interface ClipVideo extends VideoBase {
+  kind: 'clip';
+  src: string;
+  poster?: string;
+  /** Duración en segundos (redondeada), para mostrarla sin descargar el video. */
+  duration?: number;
+}
+export interface YoutubeVideo extends VideoBase {
+  kind: 'youtube';
+  youtubeId: string;
+  start?: number;
+}
+export type Video = ClipVideo | YoutubeVideo;
+
+/** Valor especial de `LiveEvent.cover`: usar la imagen de la entrada como portada. */
+export const COVER_TICKET = 'entrada';
 
 export type ArtistStatus = 'activo' | 'en-pausa' | 'separado' | 'desconocido';
 
@@ -100,6 +129,12 @@ export interface LiveEvent {
   context?: string;
   ticket?: Ticket;
   photos: Photo[];
+  /** Opcional: los datos viejos no lo traen. */
+  videos?: Video[];
+  /** Imagen de la postal en el listado: id de una foto, id de un video (usa su cuadro
+   *  o la miniatura de YouTube) o `'entrada'`. Si falta se elige sola: primera foto →
+   *  primer video → entrada. Ver `eventCover()` en engine/cover.ts. */
+  cover?: ID;
   lineup: LineupSlot[];
 }
 

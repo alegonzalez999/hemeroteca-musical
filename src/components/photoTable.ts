@@ -84,7 +84,7 @@ export function photoTable({ photos, storageKey }: Options): HTMLElement {
       'button',
       { class: 'mesa__foto', role: 'listitem', type: 'button', 'aria-label': p.caption ?? 'Foto', dataset: { id: p.id } },
       h('img', { src: mediaUrl(p.thumb ?? p.src), alt: p.caption ?? '', loading: 'lazy', decoding: 'async', draggable: 'false' }),
-      p.caption ? h('span', { class: 'mesa__epigrafe' }, p.caption) : null,
+      p.caption ? h('span', { class: 'mesa__epigrafe epigrafe' }, p.caption) : null,
     );
     apply(el, positions[p.id]);
     attachGestures(el, p);
@@ -237,7 +237,7 @@ function openPhoto(p: TablePhoto, rot: number) {
       h(
         'figcaption',
         { class: 'polaroid__pie' },
-        h('strong', { class: 'polaroid__epigrafe' }, p.caption ?? '\u00a0'),
+        h('strong', { class: 'polaroid__epigrafe epigrafe' }, p.caption ?? '\u00a0'),
         p.subtitle ? h('div', { class: 'polaroid__sub' }, p.href ? h('a', { href: p.href }, p.subtitle) : p.subtitle) : null,
         p.notes ? h('p', { class: 'polaroid__notes' }, p.notes) : null,
         p.credit ? h('small', { class: 'polaroid__sub' }, `Foto: ${p.credit}`) : null,
