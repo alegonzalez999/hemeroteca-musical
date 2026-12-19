@@ -52,7 +52,7 @@ export async function compressImage(file: File): Promise<Compressed> {
   }
 }
 
-async function encode(bitmap: ImageBitmap, max: number, quality: number, type = 'image/webp'): Promise<Blob> {
+export async function encode(bitmap: ImageBitmap, max: number, quality: number, type = 'image/webp'): Promise<Blob> {
   const { w, h } = fitInside(bitmap.width, bitmap.height, max);
   const canvas = document.createElement('canvas');
   canvas.width = w;

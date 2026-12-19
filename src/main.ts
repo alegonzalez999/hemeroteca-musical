@@ -11,6 +11,7 @@ import '@fontsource/zilla-slab/latin-400.css';
 import '@fontsource/zilla-slab/latin-700.css';
 import '@fontsource/courier-prime/latin-400.css';
 import '@fontsource/courier-prime/latin-700.css';
+import '@fontsource/caveat/latin-500.css';
 import type { ViewCtx } from './views/shared';
 import { eventDetail, eventsList } from './views/events';
 import { mesaView } from './views/mesa';

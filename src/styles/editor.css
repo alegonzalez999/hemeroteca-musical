@@ -58,7 +58,7 @@
 .ed-photo img, .ed-photo__ph { width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--panel-2); }
 .ed-photo__ph { display: grid; place-items: center; font-family: var(--font-mono); font-size: 0.75rem; color: var(--muted); }
 .ed-photo.is-busy .ed-photo__ph { animation: blink 1.2s steps(2) infinite; }
-.ed-form .ed-photo input { font-size: 0.8rem; padding: 0.25rem 0.4rem; color: #2a251d; background: #fffaf0; border-color: #d8ccb4; border-radius: 2px; }
+.ed-form .ed-photo input { font-family: var(--font-hand); font-size: 1.05rem; text-align: center; padding: 0.15rem 0.4rem; color: var(--ink-pen); background: #fffaf0; border-color: #d8ccb4; border-radius: 2px; }
 .ed-photo__info { font-family: var(--font-mono); font-size: 0.7rem; color: #6b6253; }
 .ed-photo__rm { position: absolute; top: 0.15rem; right: 0.15rem; padding: 0.1rem 0.4rem; background: rgba(21, 19, 15, 0.75); }
 .ed-photo.is-new { outline: 2px dashed var(--accent); outline-offset: 2px; }
@@ -75,3 +75,27 @@
 .ed-single__img img { width: 100%; height: auto; max-height: 180px; object-fit: contain; }
 .ed-single__ctrl { display: flex; flex-direction: column; gap: 0.4rem; align-items: start; }
 .ed-single__ctrl .btn { text-transform: uppercase; }
+
+/* ---------- Videos en el formulario ---------- */
+.ed-video { position: relative; }
+.ed-video img, .ed-video .ed-photo__ph { aspect-ratio: 16 / 9; }
+.ed-video__badge {
+  position: absolute; left: 0.6rem; top: 0.6rem; padding: 0 0.35rem; border-radius: 2px;
+  font-family: var(--font-mono); font-size: 0.68rem; font-weight: 700; color: var(--paper); background: rgba(21, 19, 15, 0.8);
+}
+.ed-video-add { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; width: 100%; }
+.ed-yt { display: flex; gap: 0.4rem; flex: 1 1 320px; }
+.ed-form .ed-yt__input { flex: 1; min-width: 0; }
+
+/* ---------- Imagen de la postal ---------- */
+.ed-cover { display: flex; gap: 0.6rem; flex-wrap: wrap; }
+.ed-cover__opt {
+  position: relative; display: grid; gap: 0.2rem; width: 112px; padding: 0.3rem 0.3rem 0.35rem; cursor: pointer;
+  background: var(--paper); border-radius: 2px; box-shadow: var(--shadow-hard); color: #3a3328; outline-offset: 2px;
+}
+.ed-cover__opt img, .ed-cover__auto { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: var(--panel-2); }
+.ed-cover__auto { display: grid; place-items: center; font-family: var(--font-mono); font-size: 0.8rem; color: var(--muted); }
+.ed-cover__opt small { font-family: var(--font-hand); font-size: 0.95rem; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ed-cover__opt input { position: absolute; opacity: 0; pointer-events: none; }
+.ed-cover__opt:has(input:checked) { outline: 3px solid var(--accent); }
+.ed-cover__opt:has(input:focus-visible) { outline: 3px dashed var(--accent); }

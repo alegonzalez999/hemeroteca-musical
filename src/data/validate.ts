@@ -1,6 +1,7 @@
-import type { Dataset } from './schema';
+import { COVER_TICKET, type Dataset } from './schema';
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
+export const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
 
 /**
  * Chequeo de integridad referencial. No tira excepciones: devuelve la lista de
@@ -29,6 +30,7 @@ export function validateDataset(ds: Dataset): string[] {
   ds.events.forEach((e) => {
     register('events', e.id);
     e.photos.forEach((p) => register(`events/${e.id}/photos`, p.id));
+    (e.videos ?? []).forEach((v) => register(`events/${e.id}/videos`, v.id));
   });
   ds.cds.forEach((c) => register('cds', c.id));
   ds.todo.forEach((t) => register('todo', t.id));
@@ -47,6 +49,20 @@ export function validateDataset(ds: Dataset): string[] {
     if (!venueIds.has(e.venueId)) errors.push(`event ${e.id}: venueId "${e.venueId}" no existe`);
     if (e.type === 'recital' && !e.lineup.some((s) => s.status === 'visto')) {
       errors.push(`event ${e.id}: un recital debería tener al menos una banda "visto"`);
+    }
+    for (const v of e.videos ?? []) {
+      if (v.kind === 'youtube') {
+        if (!YOUTUBE_ID.test(v.youtubeId ?? '')) errors.push(`event ${e.id} / video ${v.id}: id de YouTube inválido "${v.youtubeId}"`);
+      } else if (v.kind === 'clip') {
+        if (!v.src) errors.push(`event ${e.id} / video ${v.id}: clip sin archivo`);
+      } else errors.push(`event ${e.id} / video ${(v as { id: string }).id}: tipo de video desconocido`);
+      date(`event ${e.id} / video ${v.id} (takenAt)`, v.takenAt);
+    }
+    if (e.cover && e.cover !== COVER_TICKET) {
+      const target = e.photos.some((p) => p.id === e.cover) || (e.videos ?? []).some((v) => v.id === e.cover && (v.kind === 'youtube' || !!v.poster));
+      if (!target) errors.push(`event ${e.id}: la portada "${e.cover}" no es una foto ni un video con imagen de este evento`);
+    } else if (e.cover === COVER_TICKET && !e.ticket?.image) {
+      errors.push(`event ${e.id}: la portada es la entrada pero no hay imagen de entrada`);
     }
     const seen = new Set<string>();
     for (const s of e.lineup) {

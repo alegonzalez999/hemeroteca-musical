@@ -3,6 +3,7 @@ import type { Media, Photo } from '../data/schema';
 import { mediaUrl } from '../media';
 import { uploadImage } from './api';
 import { compressImage, kb, mediaKeys, type Compressed } from './images';
+import type { CoverChoice } from './videoFields';
 
 /**
  * Campos de imagen del editor.
@@ -50,7 +51,7 @@ async function uploadOne(collection: Collection, recordId: string, c: Compressed
 // Fotos del recital (varias)
 // ---------------------------------------------------------------------------
 
-export function photosField(existing: Photo[]) {
+export function photosField(existing: Photo[], onChange: () => void = () => {}) {
   const q = queue();
   const pending: Pending[] = [];
   const removed = new Set<string>();
@@ -79,6 +80,7 @@ export function photosField(existing: Photo[]) {
           li.classList.toggle('is-removed', gone);
           (e.currentTarget as HTMLButtonElement).textContent = gone ? '↺' : '✕';
           (e.currentTarget as HTMLButtonElement).setAttribute('aria-label', gone ? 'Volver a incluir' : 'Quitar foto');
+          onChange();
         },
       }, '✕'),
     );
@@ -119,9 +121,11 @@ export function photosField(existing: Photo[]) {
                 pending.splice(pending.indexOf(item), 1);
                 URL.revokeObjectURL(c.preview);
                 li.remove();
+                onChange();
               },
             }, '✕'),
           );
+          onChange();
         })
         .catch((err) => {
           li.remove();
@@ -138,6 +142,14 @@ export function photosField(existing: Photo[]) {
     h('small', { class: 'muted' }, 'Se achican en tu navegador a 1600 px (sin GPS ni metadatos) y se suben al guardar.'),
     errors,
   );
+
+  /** Para elegir portada: fotos guardadas (sin las quitadas) y nuevas (token `new-ph:<hash>`). */
+  function coverChoices(): CoverChoice[] {
+    return [
+      ...existing.filter((p) => !removed.has(p.id)).map((p, i) => ({ token: p.id, src: mediaUrl(p.thumb ?? p.src), label: p.caption || `Foto ${i + 1}` })),
+      ...pending.map((p) => ({ token: `new-ph:${p.c.hash}`, src: p.c.preview, label: p.caption.value || p.name })),
+    ];
+  }
 
   /** Sube lo nuevo y devuelve la lista final de fotos del registro. */
   async function collect(recordId: string, progress: Progress): Promise<Photo[]> {
@@ -159,14 +171,15 @@ export function photosField(existing: Photo[]) {
     return out;
   }
 
-  return { el, collect };
+  return { el, collect, coverChoices };
 }
 
 // ---------------------------------------------------------------------------
 // Una sola imagen (entrada, portada…)
 // ---------------------------------------------------------------------------
 
-export function singleImageField(collection: Collection, current: Media | undefined, label: string, onPick?: () => void) {
+/** `onChange` se llama cada vez que cambia la imagen mostrada (elegida, quitada, o al armar el campo). */
+export function singleImageField(collection: Collection, current: Media | undefined, label: string, onPick?: () => void, onChange?: () => void) {
   const q = queue();
   let next: Compressed | undefined;
   let cleared = false;
@@ -178,6 +191,7 @@ export function singleImageField(collection: Collection, current: Media | undefi
     const src = next ? next.preview : !cleared && current ? mediaUrl(current.thumb ?? current.src) : '';
     preview.replaceChildren(src ? h('img', { src, alt: label }) : h('span', { class: 'muted small' }, 'Sin imagen'));
     clear.hidden = !src;
+    onChange?.();
     info.textContent = next ? `${kb(next.originalBytes)} → ${kb(next.full.size + next.thumb.size)} · se sube al guardar` : '';
   };
 
@@ -234,6 +248,8 @@ export function singleImageField(collection: Collection, current: Media | undefi
 
   /** ¿Hay (o va a haber) imagen? Sirve para validar antes de subir nada. */
   const hasImage = () => !!next || (!cleared && !!current);
+  /** URL de la vista previa actual ('' si no hay imagen). */
+  const previewSrc = () => (next ? next.preview : !cleared && current ? mediaUrl(current.thumb ?? current.src) : '');
 
-  return { el, collect, hasImage };
+  return { el, collect, hasImage, previewSrc };
 }

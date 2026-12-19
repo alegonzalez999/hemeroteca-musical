@@ -7,7 +7,7 @@
 //
 // push-data valida el dataset antes de subir y no pisa datos que ya estén en R2 salvo con --force.
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { extname, join, relative, sep } from 'node:path';
 import { COLLECTIONS, loadDataset, r2Store } from './lib/store.mjs';
 import { validateDataset } from '../src/data/validate.ts';
 
@@ -44,7 +44,7 @@ if (cmd === 'push-data') {
   for (const f of files) {
     const key = relative(root, f).split(sep).join('/');
     if (await r2.exists(key)) continue;
-    await r2.putFile(key, readFileSync(f), f.endsWith('.webp') ? 'image/webp' : 'application/octet-stream');
+    await r2.putFile(key, readFileSync(f), CONTENT_TYPES[extname(f).toLowerCase()] ?? 'application/octet-stream');
     n++;
   }
   console.log(`✔ ${n} archivo(s) nuevos subidos (${files.length - n} ya estaban).`);
@@ -52,6 +52,8 @@ if (cmd === 'push-data') {
   console.log(readFileSync(new URL(import.meta.url), 'utf8').split('\n').filter((l) => l.startsWith('//')).map((l) => l.slice(3)).join('\n'));
   process.exit(1);
 }
+
+const CONTENT_TYPES = { '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.mp4': 'video/mp4', '.webm': 'video/webm' };
 
 function walk(dir) {
   if (!existsSync(dir)) return [];

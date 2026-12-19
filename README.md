@@ -65,13 +65,13 @@ hemeroteca-musical/
 
 ## Modelo de datos
 
-Hay cinco colecciones y cada registro tiene un `id` único y estable con prefijo (`art-`, `ven-`, `evt-`, `cd-`, `todo-`; las fotos usan `ph-`). Las relaciones se arman siempre por id:
+Hay cinco colecciones y cada registro tiene un `id` único y estable con prefijo (`art-`, `ven-`, `evt-`, `cd-`, `todo-`; las fotos usan `ph-` y los videos `vid-`). Las relaciones se arman siempre por id:
 
 | Colección | Relaciones |
 |---|---|
 | `artists` | — |
 | `venues` | — |
-| `events` | `venueId`, `lineup[].artistId` (con `status`: `visto` / `no-visto` / `ignorado`) |
+| `events` | `venueId`, `lineup[].artistId` (con `status`: `visto` / `no-visto` / `ignorado`); opcional `videos[]` (clips en R2 o links de YouTube) y `cover` (id de la foto o video de la postal, o `"entrada"`) |
 | `cds` | `artistId` |
 | `todo` | `artistId`, opcional `fulfilledByEventId` |
 

@@ -6,6 +6,7 @@
        Bebas Neue   → titulares tipo afiche/cartelera.
        Zilla Slab   → texto y subtítulos (slab de diario, legible en pantalla).
        Courier Prime→ metadatos, fechas, etiquetas: máquina de escribir / fichero.
+       Caveat       → epígrafes de fotos y videos: birome sobre el borde de la polaroid.
    - Grano de papel/película con SVG feTurbulence embebido (0 requests extra).
    - Sombras "duras" desplazadas, como papel apoyado sobre la mesa. */
 
@@ -29,6 +30,8 @@
   --font-display: 'Bebas Neue', 'Oswald', Impact, 'Arial Narrow', sans-serif;
   --font-body: 'Zilla Slab', 'Rockwell', 'Roboto Slab', Georgia, serif;
   --font-mono: 'Courier Prime', 'Courier New', ui-monospace, monospace;
+  --font-hand: 'Caveat', 'Segoe Print', 'Bradley Hand', 'Comic Sans MS', cursive;
+  --ink-pen: #23304f; /* birome azul gastada */
   /* Curvas de movimiento: salida suave tipo "papel que se apoya". */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
@@ -252,9 +255,11 @@ input[type='checkbox'] { accent-color: var(--accent); }
   transition: box-shadow .15s;
 }
 .mesa__foto img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; pointer-events: none; background: #ccc; }
+/* Epígrafe manuscrito: centrado en el borde ancho de abajo, como escrito con birome. */
+.epigrafe { font-family: var(--font-hand); font-weight: 500; color: var(--ink-pen); text-align: center; line-height: 1.1; }
 .mesa__epigrafe {
-  position: absolute; left: 8px; right: 8px; bottom: 5px; font-size: 0.72rem; color: #3a3328;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-mono);
+  position: absolute; left: 8px; right: 8px; bottom: 3px; font-size: 1.05rem;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .mesa__foto:hover { box-shadow: 0 8px 22px rgba(0,0,0,.55); }
 /* Mezclar/Ordenar: deslizamiento temporal (ver photoTable.relayout). */
@@ -291,11 +296,42 @@ input[type='checkbox'] { accent-color: var(--accent); }
   rotate: var(--rot, 0deg);
 }
 .polaroid img { max-width: min(88vw, 1100px); max-height: 72vh; width: auto; height: auto; min-width: min(80vw, 520px); object-fit: contain; }
-.polaroid__pie { padding: 0.7rem 0.2rem 1.1rem; min-height: 4.2rem; color: #3a3328; font-family: var(--font-mono); max-width: min(88vw, 1100px); }
-.polaroid__epigrafe { display: block; font-size: 1rem; }
+.polaroid__pie { padding: 0.6rem 0.2rem 1.1rem; min-height: 4.2rem; color: #3a3328; font-family: var(--font-mono); max-width: min(88vw, 1100px); text-align: center; }
+.polaroid__epigrafe { display: block; font-size: clamp(1.4rem, 2.6vw, 1.9rem); }
 .polaroid__sub { display: block; font-size: 0.8rem; color: #6b6253; }
 .polaroid__sub a { color: #8a4a12; }
-.polaroid__notes { margin: 0.4rem 0 0; font-family: var(--font-body); font-size: 0.95rem; max-width: 60ch; white-space: pre-line; }
+.polaroid__notes { margin: 0.4rem auto 0; font-family: var(--font-body); font-size: 0.95rem; max-width: 60ch; white-space: pre-line; text-align: left; }
+
+/* ---------- Videos: teles/VHS apoyadas en la mesa ---------- */
+.videos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 1.6rem 1.4rem; padding: 0.5rem 0.25rem 1rem; }
+.vhs {
+  margin: 0; padding: 10px 10px 0; background: #f4efe6; border-radius: 2px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), var(--shadow-hard);
+  rotate: var(--tilt, 0deg); transition: rotate var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out);
+}
+.vhs:hover, .vhs:focus-within { rotate: 0deg; box-shadow: 0 14px 30px rgba(0, 0, 0, 0.55), var(--shadow-hard-hover); }
+/* La pantalla: negro con esquinas apenas redondeadas y un vidrio con scanlines sobre la tapa. */
+.vhs__screen { position: relative; aspect-ratio: 16 / 9; background: #0d0c0a; border-radius: 6px / 8px; overflow: hidden; }
+.vhs__screen video, .vhs__screen iframe { display: block; width: 100%; height: 100%; border: 0; background: #000; object-fit: contain; }
+.vhs__pie { display: grid; gap: 0.1rem; padding: 0.45rem 0.2rem 0.6rem; text-align: center; }
+.vhs__pie .epigrafe { font-size: 1.35rem; }
+.vhs__meta { font-family: var(--font-mono); font-size: 0.72rem; color: #6b6253; }
+.vhs__meta a { color: #8a4a12; }
+.yt-facade { position: absolute; inset: 0; padding: 0; border: 0; background: #000; cursor: pointer; }
+.yt-facade img { width: 100%; height: 100%; object-fit: cover; filter: saturate(0.75) contrast(1.05) sepia(0.15); transition: filter 0.4s var(--ease-out); }
+.yt-facade::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.18) 0 1px, transparent 1px 3px), radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.45));
+}
+.yt-facade__play {
+  position: absolute; left: 50%; top: 50%; translate: -50% -50%; z-index: 1;
+  display: grid; place-items: center; width: 64px; height: 44px; padding-left: 4px; border-radius: 10px;
+  font-size: 1.4rem; color: var(--paper); background: rgba(21, 19, 15, 0.78); border: 2px solid var(--paper);
+  transition: background var(--dur), scale var(--dur) var(--ease-spring);
+}
+.yt-facade:hover img, .yt-facade:focus-visible img { filter: none; }
+.yt-facade:hover .yt-facade__play, .yt-facade:focus-visible .yt-facade__play { background: #c4302b; scale: 1.08; }
+.yt-facade:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
 .inspect { margin: 0; display: grid; gap: 0.75rem; }
 .inspect img, .inspect-img { max-height: 70vh; width: auto; margin: 0 auto; object-fit: contain; }
 
