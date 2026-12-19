@@ -1,0 +1,4 @@
+# Variables para `npm run dev:cf` (wrangler dev). Copiá a .dev.vars (está en .gitignore).
+# En local no hay Cloudflare Access: DEV_EDITOR_EMAIL simula la sesión. NUNCA la cargues en producción.
+ALLOWED_EDITORS=tu-email@gmail.com
+DEV_EDITOR_EMAIL=tu-email@gmail.com

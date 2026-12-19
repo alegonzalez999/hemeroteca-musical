@@ -1,0 +1,25 @@
+// Config del Worker de Cloudflare (hosting + API + R2).
+// Los valores sensibles NO van acá (el repo es público): ACCESS_TEAM_DOMAIN, ACCESS_AUD y
+// ALLOWED_EDITORS se cargan como secrets en el panel o con `npx wrangler secret put NOMBRE`.
+// Ver docs/cloudflare.md.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "hemeroteca-musical",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+
+  // La app estática que arma Vite. El Worker solo corre primero en las rutas dinámicas;
+  // todo lo demás lo sirve directamente la capa de assets (sin costo de invocación).
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/media/*", "/admin", "/admin/*"]
+  },
+
+  "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "hemeroteca-musical" }],
+
+  // Sin URLs de preview: así la única entrada al editor es la que protege Access.
+  "preview_urls": false
+}

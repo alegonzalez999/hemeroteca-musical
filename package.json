@@ -1,25 +1,37 @@
 {
   "name": "hemeroteca-musical",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "description": "Hemeroteca y catálogo musical personal: recitales, festivales, venues, CDs, To-Do y fichas cruzadas por artista.",
   "scripts": {
     "dev": "vite",
+    "dev:cf": "VITE_DATA_SOURCE=api vite build && wrangler dev",
     "build": "tsc --noEmit && vite build",
     "build:public": "tsc --noEmit && vite build && node scripts/guard-public.mjs",
+    "build:cf": "tsc --noEmit && tsc -p tsconfig.worker.json && VITE_DATA_SOURCE=api vite build && node scripts/guard-public.mjs",
+    "deploy": "npm run build:cf && wrangler deploy",
     "preview": "vite preview",
+    "media": "node scripts/media.mjs",
+    "r2": "node scripts/r2.mjs",
     "test": "vitest run",
-    "check": "tsc --noEmit && vitest run"
+    "check": "tsc --noEmit && tsc -p tsconfig.worker.json && vitest run"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "aws4fetch": "^1.0.20",
+    "sharp": "^0.35.6",
     "typescript": "^6.0.3",
     "vite": "^8.4.4",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.176.0"
   },
   "dependencies": {
     "@fontsource/bebas-neue": "^5.3.1",
     "@fontsource/courier-prime": "^5.3.1",
     "@fontsource/zilla-slab": "^5.3.1"
+  },
+  "engines": {
+    "node": ">=22.18"
   }
 }

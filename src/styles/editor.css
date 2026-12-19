@@ -1,0 +1,51 @@
+/* Editor (carga manual). Archivo aparte para no mezclarse con los estilos de las vistas.
+   Usa solo las variables del tema (--panel, --line, --accent…), así hereda cualquier rediseño. */
+
+.ed-session { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin-bottom: 1rem; font-size: 0.9rem; }
+.ed-picker { margin-bottom: 1rem; }
+.ed-picker select { min-width: min(100%, 420px); }
+
+.ed-form { display: grid; gap: 1.25rem; max-width: 980px; }
+.ed-form fieldset {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.85rem 1rem;
+  margin: 0; padding: 1rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel);
+}
+.ed-form legend { padding: 0 0.4rem; font-weight: 600; }
+.ed-form fieldset > p, .ed-form fieldset > .ed-lineup, .ed-form fieldset > .ed-grid, .ed-form fieldset > button { grid-column: 1 / -1; }
+.ed-form fieldset > button { justify-self: start; }
+
+.ed-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.85rem 1rem; }
+.ed-sub { padding: 0.75rem; border: 1px dashed var(--line); border-radius: var(--radius); grid-column: 1 / -1; }
+.ed-sub[hidden] { display: none; }
+
+.ed-field { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.82rem; color: var(--muted); }
+.ed-field--wide { grid-column: 1 / -1; }
+.ed-field small { font-size: 0.75rem; }
+.ed-form input, .ed-form select, .ed-form textarea {
+  font: inherit; font-size: 0.95rem; color: var(--ink); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 8px; padding: 0.45rem 0.6rem; width: 100%;
+}
+.ed-form textarea { resize: vertical; }
+.ed-form input:focus, .ed-form select:focus, .ed-form textarea:focus { border-color: var(--accent); outline: none; }
+.ed-form input:user-invalid { border-color: var(--danger); }
+
+.ed-lineup { display: grid; gap: 0.6rem; }
+.ed-slot {
+  display: grid; grid-template-columns: 2fr 1fr 1fr 1fr 0.8fr auto; gap: 0.5rem; align-items: end;
+  padding: 0.6rem; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2);
+}
+.ed-slot__rm { align-self: end; }
+@media (max-width: 760px) {
+  .ed-slot { grid-template-columns: 1fr 1fr; }
+  .ed-slot .ed-field:first-child { grid-column: 1 / -1; }
+}
+
+.ed-actions { display: flex; gap: 0.75rem; align-items: start; flex-wrap: wrap; }
+.btn--primary { background: var(--accent); color: #1b1408; border-color: var(--accent); font-weight: 600; }
+.btn--primary:hover { filter: brightness(1.08); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.ed-delete { color: var(--danger); margin-left: auto; }
+.ed-delete[data-armed] { border-color: var(--danger); }
+.ed-msg { flex-basis: 100%; }
+.ed-msg ul { margin: 0.25rem 0 0; padding-left: 1.2rem; }
+.ed-error { color: var(--danger); margin: 0; }

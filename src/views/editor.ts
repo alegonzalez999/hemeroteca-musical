@@ -1,0 +1,444 @@
+import { h } from '../dom';
+import type { ChangeSet } from '../data/changes';
+import type { Artist, Cd, CdFormat, EventType, LineupSlot, LiveEvent, SlotStatus, Ticket, TicketKind, Venue, VenueKind } from '../data/schema';
+import { SLOT_LABEL, TICKET_LABEL } from '../data/schema';
+import { getSession, loginUrl, logoutUrl, saveChanges, SaveError, type Session } from '../editor/api';
+import { compact, formatTracklist, parseTracklist, uniqueId } from '../editor/model';
+import { go } from '../router';
+import { buildIndex } from '../engine/crossref';
+import { norm } from '../util';
+import { pageHead, type ViewCtx } from './shared';
+
+/**
+ * Editor de recitales/festivales y discos.
+ *
+ * Estado: cada formulario es DOM nativo (inputs con `name`) y se lee recién al
+ * guardar. No hay store intermedio: menos código y nada que sincronizar.
+ * Al guardar se arma un ChangeSet (registro + artistas/venues nuevos que haga
+ * falta crear) y el Worker lo aplica y valida contra todo el dataset.
+ * Después recargamos la página: el índice de cruces se reconstruye con los datos nuevos.
+ *
+ * Las fotos, entradas y carátulas NO se suben desde acá: las procesa y sube
+ * `npm run media` (comprime en tu máquina, que es mucho más rápido y no gasta datos
+ * del celu). El editor conserva las imágenes que ya tenga el registro.
+ */
+
+type Kind = 'evento' | 'cd';
+
+const FORMATS: CdFormat[] = ['CD', 'CD+DVD', '2xCD', 'Box', 'Single'];
+const VENUE_KINDS: VenueKind[] = ['club', 'teatro', 'estadio', 'predio', 'otro'];
+const NEW = '__nuevo__';
+
+export function editorView(appCtx: ViewCtx, query: URLSearchParams): HTMLElement {
+  // En Cloudflare con R2 todavía vacío la app muestra el ejemplo, pero lo primero que
+  // guardes arranca un archivo nuevo: el editor no debe ofrecer artistas/venues del ejemplo.
+  const ctx = appCtx.source === 'sample' && import.meta.env.VITE_DATA_SOURCE === 'api' ? emptyCtx() : appCtx;
+  const kind: Kind = query.get('tipo') === 'cd' ? 'cd' : 'evento';
+  const editId = query.get('id') ?? '';
+
+  const status = h('div', { class: 'ed-session', role: 'status' }, 'Verificando sesión…');
+  const body = h('div', { class: 'ed-body' });
+
+  const tab = (k: Kind, label: string) =>
+    h('a', { class: 'tab', href: `#/editar?tipo=${k}`, 'aria-selected': String(kind === k), role: 'tab' }, label);
+
+  const existing =
+    kind === 'cd'
+      ? [...ctx.data.cds].sort((a, b) => a.title.localeCompare(b.title)).map((c) => [c.id, `${artistName(ctx, c.artistId)} — ${c.title} (${c.year})`])
+      : [...ctx.data.events].sort((a, b) => b.date.localeCompare(a.date)).map((e) => [e.id, `${e.date} · ${e.title}`]);
+
+  const picker = h(
+    'select',
+    { 'aria-label': 'Editar uno existente', onchange: (e: Event) => go(`#/editar?tipo=${kind}${(e.target as HTMLSelectElement).value ? '&id=' + encodeURIComponent((e.target as HTMLSelectElement).value) : ''}`) },
+    h('option', { value: '' }, kind === 'cd' ? '➕ Disco nuevo' : '➕ Recital o festival nuevo'),
+    existing.map(([id, label]) => h('option', { value: id, selected: id === editId }, label)),
+  );
+
+  const form = kind === 'cd' ? cdForm(ctx, ctx.data.cds.find((c) => c.id === editId)) : eventForm(ctx, ctx.data.events.find((e) => e.id === editId));
+  body.append(h('div', { class: 'ed-picker' }, picker), form);
+
+  getSession().then((s) => renderSession(status, form, s));
+
+  return h(
+    'section',
+    { class: 'editor' },
+    pageHead('Cargar y editar', 'Los cambios se validan contra todo el archivo antes de guardarse. Cada guardado deja una copia de respaldo.'),
+    status,
+    h('nav', { class: 'tabs', role: 'tablist' }, tab('evento', 'Recital / festival'), tab('cd', 'Disco')),
+    body,
+  );
+}
+
+function emptyCtx(): ViewCtx {
+  const data = { artists: [], venues: [], events: [], cds: [], todo: [] };
+  return { data, index: buildIndex(data), source: 'api' };
+}
+
+function renderSession(el: HTMLElement, form: HTMLFormElement, s: Session) {
+  const submit = form.querySelector<HTMLButtonElement>('button[type=submit]');
+  if (s.state === 'in') {
+    el.replaceChildren('Editando como ', h('strong', null, s.email), ' · ', h('a', { href: logoutUrl() }, 'Salir'));
+    return;
+  }
+  if (submit) submit.disabled = true;
+  if (s.state === 'out') {
+    el.replaceChildren(h('a', { class: 'btn btn--primary', href: loginUrl() }, 'Ingresar con Google'), h('span', { class: 'muted small' }, ' para poder guardar.'));
+  } else {
+    el.replaceChildren(h('span', { class: s.state === 'forbidden' ? 'ed-error' : 'muted' }, s.message));
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Helpers de formulario
+// ---------------------------------------------------------------------------
+
+function field(label: string, control: HTMLElement, opts: { wide?: boolean; hint?: string } = {}) {
+  return h('label', { class: `ed-field${opts.wide ? ' ed-field--wide' : ''}` }, h('span', null, label), control, opts.hint ? h('small', { class: 'muted' }, opts.hint) : null);
+}
+
+function input(name: string, value: string | number | undefined, attrs: Record<string, unknown> = {}) {
+  return h('input', { name, value: value ?? '', ...attrs });
+}
+
+function select<T extends string>(name: string, options: readonly T[] | [T, string][], value?: string) {
+  return h(
+    'select',
+    { name },
+    options.map((o) => {
+      const [v, label] = Array.isArray(o) ? o : [o, o];
+      return h('option', { value: v, selected: v === value }, label);
+    }),
+  );
+}
+
+function textarea(name: string, value: string | undefined, rows = 3) {
+  const t = h('textarea', { name, rows });
+  t.value = value ?? '';
+  return t;
+}
+
+const val = (form: HTMLFormElement | HTMLElement, name: string) => ((form.querySelector(`[name="${name}"]`) as HTMLInputElement | null)?.value ?? '').trim();
+const num = (s: string) => (s === '' ? undefined : Number(s));
+
+function artistName(ctx: ViewCtx, id: string) {
+  return ctx.index.artists.get(id)?.artist.name ?? id;
+}
+
+function artistDatalist(ctx: ViewCtx) {
+  return h('datalist', { id: 'ed-artists' }, [...ctx.data.artists].sort((a, b) => a.name.localeCompare(b.name)).map((a) => h('option', { value: a.name })));
+}
+
+/**
+ * Resuelve un nombre escrito a un artista: si existe (sin importar mayúsculas ni
+ * tildes) usa su id; si no, crea uno nuevo y lo agrega a `created`.
+ */
+function resolveArtist(ctx: ViewCtx, name: string, created: Artist[], taken: Set<string>): string {
+  const key = norm(name);
+  const hit = ctx.data.artists.find((a) => norm(a.name) === key) ?? created.find((a) => norm(a.name) === key);
+  if (hit) return hit.id;
+  const id = uniqueId('art', name, taken);
+  taken.add(id);
+  created.push({ id, name, status: 'desconocido' });
+  return id;
+}
+
+function allIds(ctx: ViewCtx): Set<string> {
+  const d = ctx.data;
+  return new Set([...d.artists, ...d.venues, ...d.events, ...d.cds, ...d.todo].map((r) => r.id));
+}
+
+/** Botón de guardado + zona de mensajes + borrar en dos pasos (sin diálogos nativos). */
+function actions(onDelete?: () => Promise<void>) {
+  const msg = h('div', { class: 'ed-msg', 'aria-live': 'polite' });
+  const del = onDelete
+    ? h('button', {
+        type: 'button',
+        class: 'btn btn--ghost ed-delete',
+        onclick: async (e: Event) => {
+          const b = e.currentTarget as HTMLButtonElement;
+          if (!b.dataset.armed) {
+            b.dataset.armed = '1';
+            b.textContent = '¿Seguro? Tocá de nuevo para borrar';
+            return;
+          }
+          b.disabled = true;
+          try {
+            await onDelete();
+          } catch (err) {
+            showError(msg, err);
+            b.disabled = false;
+          }
+        },
+      }, 'Borrar')
+    : null;
+  return { msg, bar: h('div', { class: 'ed-actions' }, h('button', { type: 'submit', class: 'btn btn--primary' }, 'Guardar'), del, msg) };
+}
+
+function showError(msg: HTMLElement, err: unknown) {
+  const problems = err instanceof SaveError ? err.problems : [];
+  msg.replaceChildren(h('p', { class: 'ed-error' }, String((err as Error).message ?? err)));
+  if (problems.length) msg.append(h('ul', { class: 'ed-error' }, problems.map((p) => h('li', null, p))));
+}
+
+async function submitChanges(form: HTMLFormElement, msg: HTMLElement, build: () => { changes: ChangeSet; goTo: string }) {
+  const btn = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
+  let built;
+  try {
+    built = build();
+  } catch (err) {
+    showError(msg, err);
+    return;
+  }
+  btn.disabled = true;
+  msg.replaceChildren(h('p', { class: 'muted' }, 'Guardando…'));
+  try {
+    await saveChanges(built.changes);
+    location.hash = built.goTo;
+    location.reload(); // reconstruye el índice de cruces con los datos nuevos
+  } catch (err) {
+    showError(msg, err);
+    btn.disabled = false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Disco
+// ---------------------------------------------------------------------------
+
+function cdForm(ctx: ViewCtx, cd?: Cd): HTMLFormElement {
+  const { msg, bar } = actions(
+    cd
+      ? async () => {
+          await saveChanges({ delete: { cds: [cd.id] } });
+          location.hash = '#/cds';
+          location.reload();
+        }
+      : undefined,
+  );
+
+  const form = h(
+    'form',
+    { class: 'ed-form', novalidate: false },
+    artistDatalist(ctx),
+    h(
+      'fieldset',
+      null,
+      h('legend', null, cd ? `Editando “${cd.title}”` : 'Disco nuevo'),
+      field('Artista', input('artist', cd ? artistName(ctx, cd.artistId) : '', { list: 'ed-artists', required: true, autocomplete: 'off' }), { hint: 'Si no existe, se crea.' }),
+      field('Título', input('title', cd?.title, { required: true })),
+      field('Año de edición', input('year', cd?.year, { type: 'number', min: 1900, max: 2100, required: true })),
+      field('Formato', select('format', FORMATS, cd?.format)),
+      field('Sello', input('label', cd?.label)),
+      field('Nº de catálogo', input('catalogNumber', cd?.catalogNumber)),
+      field('Edición', input('edition', cd?.edition, { placeholder: 'Ej: reedición 2014, digipak' })),
+      field('Origen', input('origin', cd?.origin, { placeholder: 'Dónde o cómo lo conseguiste' })),
+      field('Fecha en que lo conseguiste', input('acquiredAt', cd?.acquiredAt, { type: 'date' }), { hint: 'Sirve para detectar descubrimientos tardíos.' }),
+      field('Tracklist', textarea('tracklist', cd ? formatTracklist(cd.tracklist) : '', 8), { wide: true, hint: 'Un tema por línea. Ej: “1. Hot Thoughts 3:44”' }),
+      field('Notas', textarea('notes', cd?.notes), { wide: true }),
+    ),
+    bar,
+  );
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    submitChanges(form, msg, () => {
+      const created: Artist[] = [];
+      const taken = allIds(ctx);
+      const artistId = resolveArtist(ctx, val(form, 'artist'), created, taken);
+      const title = val(form, 'title');
+      const record: Cd = compact({
+        id: cd?.id ?? uniqueId('cd', `${val(form, 'artist')} ${title}`, taken),
+        artistId,
+        title,
+        year: Number(val(form, 'year')),
+        format: val(form, 'format') as CdFormat,
+        label: val(form, 'label'),
+        catalogNumber: val(form, 'catalogNumber'),
+        edition: val(form, 'edition'),
+        origin: val(form, 'origin'),
+        acquiredAt: val(form, 'acquiredAt'),
+        images: cd?.images ?? {},
+        tracklist: parseTracklist(val(form, 'tracklist')),
+        notes: val(form, 'notes'),
+      });
+      record.images = cd?.images ?? {}; // compact() no debe sacar el objeto de imágenes
+      return { changes: { upsert: { ...(created.length ? { artists: created } : {}), cds: [record] } }, goTo: `#/cds/${record.id}` };
+    });
+  });
+  return form;
+}
+
+// ---------------------------------------------------------------------------
+// Recital / festival
+// ---------------------------------------------------------------------------
+
+function eventForm(ctx: ViewCtx, ev?: LiveEvent): HTMLFormElement {
+  const { msg, bar } = actions(
+    ev
+      ? async () => {
+          // Si algún To-Do apunta a este evento, el Worker rechaza el borrado y explica por qué.
+          await saveChanges({ delete: { events: [ev.id] } });
+          location.hash = '#/recitales';
+          location.reload();
+        }
+      : undefined,
+  );
+
+  // --- Venue: elegir uno existente o crear uno nuevo ---
+  const venues = [...ctx.data.venues].sort((a, b) => a.name.localeCompare(b.name));
+  const venueSel = h(
+    'select',
+    { name: 'venueId', required: true },
+    h('option', { value: '' }, 'Elegí un venue…'),
+    venues.map((v) => h('option', { value: v.id, selected: v.id === ev?.venueId }, `${v.name} (${v.city})`)),
+    h('option', { value: NEW }, '➕ Venue nuevo…'),
+  );
+  const newVenue = h(
+    'div',
+    { class: 'ed-grid ed-sub', hidden: true },
+    field('Nombre del venue', input('v_name', '')),
+    field('Ciudad', input('v_city', '')),
+    field('País', input('v_country', 'Argentina')),
+    field('Tipo', select('v_kind', VENUE_KINDS)),
+    field('Coordenadas', input('v_coords', '', { placeholder: '-34.5887, -58.4369' }), { hint: 'En Google Maps: clic derecho sobre el lugar → copiar las coordenadas.' }),
+    field('Capacidad', input('v_capacity', '', { type: 'number', min: 0 })),
+  );
+  venueSel.addEventListener('change', () => (newVenue.hidden = venueSel.value !== NEW));
+
+  // --- Line-up: filas dinámicas ---
+  const rows = h('div', { class: 'ed-lineup' });
+  const addRow = (s?: LineupSlot) => rows.append(lineupRow(ctx, s));
+  (ev?.lineup.length ? ev.lineup : [undefined]).forEach(addRow);
+
+  // --- Etapas ya usadas, para autocompletar ---
+  const stages = [...new Set(ctx.data.events.map((e) => e.lifeStage).filter(Boolean))] as string[];
+  const t = ev?.ticket;
+
+  const form = h(
+    'form',
+    { class: 'ed-form' },
+    artistDatalist(ctx),
+    h('datalist', { id: 'ed-stages' }, stages.map((s) => h('option', { value: s }))),
+    h(
+      'fieldset',
+      null,
+      h('legend', null, ev ? `Editando “${ev.title}”` : 'Recital o festival nuevo'),
+      field('Tipo', select<EventType>('type', [['recital', 'Recital'], ['festival', 'Festival']], ev?.type)),
+      field('Título', input('title', ev?.title, { required: true, placeholder: 'Ej: Spoon en Niceto' })),
+      field('Fecha', input('date', ev?.date, { type: 'date', required: true })),
+      field('Hasta (festivales de varios días)', input('endDate', ev?.endDate, { type: 'date' })),
+      field('Venue', venueSel),
+      newVenue,
+      field('Etapa', input('lifeStage', ev?.lifeStage, { list: 'ed-stages', placeholder: 'Ej: Facultad' })),
+      field('Contexto', textarea('context', ev?.context, 4), { wide: true, hint: 'Con quién fuiste, cómo llegaste, qué pasaba en ese momento.' }),
+    ),
+    h(
+      'fieldset',
+      null,
+      h('legend', null, 'Line-up'),
+      h('p', { class: 'muted small' }, 'Marcá qué bandas viste y cuáles no: las no vistas alimentan los near-misses y los descubrimientos tardíos.'),
+      rows,
+      h('button', { type: 'button', class: 'btn', onclick: () => addRow() }, '+ Agregar banda'),
+    ),
+    h(
+      'fieldset',
+      null,
+      h('legend', null, 'Entrada'),
+      h(
+        'div',
+        { class: 'ed-grid' },
+        field('Tipo', select<string>('t_kind', [['', 'Sin datos'], ...(Object.entries(TICKET_LABEL) as [TicketKind, string][])], t?.kind)),
+        field('Precio', input('t_price', t?.price, { type: 'number', min: 0, step: 'any' })),
+        field('Moneda', input('t_currency', t?.currency ?? 'ARS', { maxlength: 4 })),
+        field('Vendedor', input('t_seller', t?.seller)),
+        field('Sector', input('t_sector', t?.sector)),
+        field('Notas', input('t_notes', t?.notes)),
+      ),
+      h('p', { class: 'muted small' }, 'La foto de la entrada y las fotos del show se suben con el script de fotos (ver docs/cloudflare.md).'),
+    ),
+    bar,
+  );
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    submitChanges(form, msg, () => {
+      const taken = allIds(ctx);
+      const createdArtists: Artist[] = [];
+      const createdVenues: Venue[] = [];
+
+      let venueId = val(form, 'venueId');
+      if (venueId === NEW) {
+        const name = val(form, 'v_name');
+        const coords = val(form, 'v_coords').split(/[,\s]+/).filter(Boolean).map(Number);
+        if (!name || !val(form, 'v_city')) throw new Error('El venue nuevo necesita nombre y ciudad.');
+        if (coords.length !== 2 || coords.some((n) => !Number.isFinite(n))) throw new Error('Coordenadas del venue: pegá “latitud, longitud”, por ejemplo -34.5887, -58.4369.');
+        venueId = uniqueId('ven', name, taken);
+        taken.add(venueId);
+        createdVenues.push(
+          compact({ id: venueId, name, city: val(form, 'v_city'), country: val(form, 'v_country') || 'Argentina', lat: coords[0], lng: coords[1], kind: val(form, 'v_kind') as VenueKind, capacity: num(val(form, 'v_capacity')) }),
+        );
+      }
+      if (!venueId) throw new Error('Elegí un venue.');
+
+      const lineup: LineupSlot[] = [];
+      for (const row of rows.querySelectorAll<HTMLElement>('.ed-slot')) {
+        const name = val(row, 's_artist');
+        if (!name) continue;
+        lineup.push(
+          compact({
+            artistId: resolveArtist(ctx, name, createdArtists, taken),
+            status: val(row, 's_status') as SlotStatus,
+            day: val(row, 's_day'),
+            stage: val(row, 's_stage'),
+            time: val(row, 's_time'),
+            notes: (row.querySelector('[name=s_notes]') as HTMLInputElement).dataset.keep, // se conservan las notas existentes
+          }),
+        );
+      }
+      if (!lineup.length) throw new Error('Agregá al menos una banda al line-up.');
+
+      const tKind = val(form, 't_kind') as TicketKind | '';
+      const ticket: Ticket | undefined = tKind
+        ? compact({ kind: tKind, image: t?.image, price: num(val(form, 't_price')), currency: val(form, 't_currency'), seller: val(form, 't_seller'), sector: val(form, 't_sector'), notes: val(form, 't_notes') })
+        : undefined;
+
+      const date = val(form, 'date');
+      const title = val(form, 'title');
+      const record: LiveEvent = compact({
+        id: ev?.id ?? uniqueId('evt', `${date} ${title}`, taken),
+        type: val(form, 'type') as EventType,
+        title,
+        date,
+        endDate: val(form, 'endDate'),
+        venueId,
+        lifeStage: val(form, 'lifeStage'),
+        context: val(form, 'context'),
+        ticket,
+        photos: ev?.photos ?? [],
+        lineup,
+      });
+
+      const upsert: ChangeSet['upsert'] = { events: [record] };
+      if (createdArtists.length) upsert.artists = createdArtists;
+      if (createdVenues.length) upsert.venues = createdVenues;
+      return { changes: { upsert }, goTo: `#/recitales/${record.id}` };
+    });
+  });
+  return form;
+}
+
+function lineupRow(ctx: ViewCtx, s?: LineupSlot): HTMLElement {
+  const notes = h('input', { type: 'hidden', name: 's_notes', dataset: s?.notes ? { keep: s.notes } : {} });
+  const row = h(
+    'div',
+    { class: 'ed-slot' },
+    field('Banda', input('s_artist', s ? artistName(ctx, s.artistId) : '', { list: 'ed-artists', autocomplete: 'off' })),
+    field('Estado', select<SlotStatus>('s_status', Object.entries(SLOT_LABEL) as [SlotStatus, string][], s?.status ?? 'visto')),
+    field('Día', input('s_day', s?.day, { type: 'date' })),
+    field('Escenario', input('s_stage', s?.stage)),
+    field('Hora', input('s_time', s?.time, { type: 'time' })),
+    notes,
+    h('button', { type: 'button', class: 'btn btn--ghost ed-slot__rm', 'aria-label': 'Quitar banda', onclick: () => row.remove() }, '✕'),
+  );
+  return row;
+}
