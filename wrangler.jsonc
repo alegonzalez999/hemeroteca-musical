@@ -20,6 +20,14 @@
 
   "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "hemeroteca-musical" }],
 
+  // Previews de cada PR (Workers Builds corre `wrangler preview` en ramas que no son main):
+  // usan un bucket APARTE, así un PR nunca lee ni escribe tus datos reales. Arranca vacío,
+  // por lo que la preview muestra el dataset de ejemplo. El editor ahí queda cerrado: la
+  // app de Access protege solo el dominio de producción y el Worker exige su token.
+  "previews": {
+    "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "hemeroteca-musical-preview" }]
+  },
+
   // Sin URLs de preview: así la única entrada al editor es la que protege Access.
   "preview_urls": false
 }

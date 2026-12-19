@@ -8,15 +8,17 @@
  *     GET  /admin/login    → después del login de Access vuelve al editor
  *     GET  /admin/api/me   → quién soy (lo usa el editor para saber si puede guardar)
  *     POST /admin/api/save → aplica un lote de cambios validado (ver src/data/changes.ts)
+ *     POST /admin/api/upload?key=media/... → guarda una imagen ya comprimida por el navegador
  *
  * Layout del bucket R2:
  *   data/<coleccion>.json              ← el dataset vivo
  *   history/<coleccion>/<fecha>.json   ← copia anterior a cada guardado (backup automático)
- *   media/...                          ← imágenes que sube `npm run media`
+ *   media/...                          ← imágenes (las sube el editor o `npm run media`)
  */
 import { COLLECTIONS, type CollectionName, type Dataset } from '../src/data/schema';
 import { applyChanges, parseChangeSet } from '../src/data/changes';
 import { authenticate, type AccessEnv } from './access';
+import { checkUploadKey, MAX_UPLOAD_BYTES, sniffImage } from './upload';
 
 export interface Env extends AccessEnv {
   ASSETS: Fetcher;
@@ -45,6 +47,7 @@ export default {
         if (path === '/admin' || path === '/admin/login') return Response.redirect(`${url.origin}/#/editar`, 302);
         if (path === '/admin/api/me' && req.method === 'GET') return json({ email: who.email });
         if (path === '/admin/api/save' && req.method === 'POST') return await save(req, env, who.email);
+        if (path === '/admin/api/upload' && req.method === 'POST') return await upload(req, env, who.email);
         return json({ error: 'No existe' }, 404);
       }
 
@@ -93,10 +96,37 @@ async function getMedia(key: string, req: Request, env: Env, ctx: ExecutionConte
 
 // ---------- Escritura ----------
 
+const sameOrigin = (req: Request) => {
+  const origin = req.headers.get('Origin');
+  return !origin || origin === new URL(req.url).origin;
+};
+
+async function upload(req: Request, env: Env, email: string): Promise<Response> {
+  if (!sameOrigin(req)) return json({ error: 'Origen no permitido' }, 403);
+  const key = new URL(req.url).searchParams.get('key') ?? '';
+  const check = checkUploadKey(key);
+  if (!check.ok) return json({ error: check.error }, 400);
+  // Un form HTML cross-site no puede mandar image/*: esto también cierra la puerta al CSRF.
+  if ((req.headers.get('content-type') ?? '') !== check.contentType) return json({ error: `Se espera ${check.contentType}` }, 415);
+  const declared = Number(req.headers.get('content-length') ?? 0);
+  if (declared > MAX_UPLOAD_BYTES) return json({ error: 'La imagen pesa demasiado (máx. 4 MB ya comprimida)' }, 413);
+
+  const body = new Uint8Array(await req.arrayBuffer());
+  if (body.byteLength > MAX_UPLOAD_BYTES) return json({ error: 'La imagen pesa demasiado (máx. 4 MB ya comprimida)' }, 413);
+  if (sniffImage(body) !== check.contentType) return json({ error: 'El archivo no es la imagen que dice ser' }, 415);
+
+  // El nombre lleva el hash del original: si ya está, es la misma foto y no se reescribe.
+  if (await env.BUCKET.head(key)) return json({ ok: true, key, existed: true });
+  await env.BUCKET.put(key, body, {
+    httpMetadata: { contentType: check.contentType },
+    customMetadata: { uploadedBy: email, uploadedAt: new Date().toISOString() },
+  });
+  return json({ ok: true, key, existed: false });
+}
+
 async function save(req: Request, env: Env, email: string): Promise<Response> {
   // Anti-CSRF: además de la cookie de Access, exigimos JSON y mismo origen.
-  const origin = req.headers.get('Origin');
-  if (origin && origin !== new URL(req.url).origin) return json({ error: 'Origen no permitido' }, 403);
+  if (!sameOrigin(req)) return json({ error: 'Origen no permitido' }, 403);
   if (!(req.headers.get('content-type') ?? '').includes('application/json')) return json({ error: 'Se espera JSON' }, 415);
 
   let changes;

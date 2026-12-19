@@ -3,6 +3,7 @@ import type { CrossIndex, LateDiscovery } from '../engine/crossref';
 import type { Dataset, ID } from '../data/schema';
 import type { DataSource } from '../data/load';
 import { fmtShort } from '../util';
+import { sessionOnce } from '../editor/api';
 
 export interface ViewCtx {
   index: CrossIndex;
@@ -30,4 +31,17 @@ export function lateLink(l: LateDiscovery) {
 
 export function pageHead(title: string, ...sub: (Node | string | null)[]) {
   return h('header', { class: 'page-head' }, h('h1', null, title), sub.length ? h('p', { class: 'muted' }, sub) : null);
+}
+
+/**
+ * Botón que solo ve quien tiene sesión de editor (login de Google vía Cloudflare
+ * Access). Arranca oculto y aparece cuando /admin/api/me confirma la sesión; la
+ * consulta se hace una vez por carga de página.
+ */
+export function editorOnly(href: string, label: string, extraClass = '') {
+  const a = h('a', { class: `btn edit-btn ${extraClass}`.trim(), href, hidden: true }, label);
+  sessionOnce().then((s) => {
+    if (s.state === 'in') a.hidden = false;
+  });
+  return a;
 }

@@ -4,8 +4,8 @@ import { openModal } from '../components/modal';
 import { mediaUrl } from '../media';
 import { slotBadge } from '../engine/crossref';
 import { SLOT_LABEL, TICKET_LABEL, type LiveEvent } from '../data/schema';
-import { fmtDate, fmtRange, fmtShort, norm, year } from '../util';
-import { artistLink, chip, lateLink, pageHead, type ViewCtx } from './shared';
+import { fmtDate, fmtRange, fmtShort, hash, norm, rng, year } from '../util';
+import { artistLink, chip, editorOnly, lateLink, pageHead, type ViewCtx } from './shared';
 
 /* ---------- Listado cronológico con filtros ---------- */
 
@@ -85,29 +85,53 @@ export function eventsList(ctx: ViewCtx): HTMLElement {
         },
       }),
     ),
+    editorOnly('#/editar?tipo=evento', '+ Cargar recital', 'btn--primary'),
   );
 
   render();
   return h('div', null, pageHead('Recitales y festivales', `${events.length} eventos · ${ctx.index.lateDiscoveries.length} descubrimientos tardíos`), bar, list);
 }
 
+/** Cuántas fotos se apilan en la postal. Más no aporta y suma descargas. */
+const FAN_MAX = 3;
+
+/**
+ * Postal del listado: texto a la izquierda (siempre legible) y a la derecha un
+ * abanico de hasta 3 copias apiladas que se despliegan con hover/foco (en táctil
+ * quedan algo abiertas de entrada, porque no hay hover).
+ *
+ * La inclinación sale del hash del id: es estable entre visitas (no "baila" al
+ * filtrar) y no necesita guardarse en ningún lado.
+ */
 function eventCard(ctx: ViewCtx, e: LiveEvent) {
   const venue = ctx.index.venues.get(e.venueId);
   const seen = e.lineup.filter((s) => s.status === 'visto').length;
   const late = e.lineup.filter((s) => slotBadge(ctx.index, e, s)?.later.length).length;
-  const cover = e.photos[0];
+  const r = rng(hash(e.id));
+  const tilt = (r() * 2 - 1) * 1.6; // ±1,6°
+  const nudge = (r() * 2 - 1) * 4; // ±4 px en vertical
+  const fan = e.photos.slice(0, FAN_MAX);
   return h(
     'a',
-    { class: 'event-card', href: `#/recitales/${e.id}` },
-    cover ? h('img', { src: mediaUrl(cover.thumb ?? cover.src), alt: '', loading: 'lazy', decoding: 'async' }) : h('div', { class: 'event-card__noimg' }),
+    { class: 'postal', href: `#/recitales/${e.id}`, style: { '--tilt': `${tilt.toFixed(2)}deg`, '--nudge': `${nudge.toFixed(1)}px` } },
     h(
       'div',
-      { class: 'event-card__body' },
-      h('div', { class: 'event-card__meta' }, chip(e.type === 'festival' ? 'Festival' : 'Recital', e.type), h('span', null, fmtShort(e.date))),
-      h('strong', null, e.title),
-      h('span', { class: 'muted' }, venue ? `${venue.name} · ${venue.city}` : ''),
-      e.type === 'festival' ? h('span', { class: 'muted small' }, `${seen}/${e.lineup.length} bandas vistas`, late ? ` · ${late} descubrimiento${late > 1 ? 's' : ''} tardío${late > 1 ? 's' : ''}` : '') : null,
+      { class: 'postal__text' },
+      h('div', { class: 'postal__meta' }, chip(e.type === 'festival' ? 'Festival' : 'Recital', e.type), h('time', { datetime: e.date }, fmtShort(e.date))),
+      h('strong', { class: 'postal__title' }, e.title),
+      h('span', { class: 'postal__venue' }, venue ? `${venue.name} · ${venue.city}` : ''),
+      e.type === 'festival' ? h('span', { class: 'postal__extra' }, `${seen}/${e.lineup.length} vistas`, late ? ` · ${late} desc. tardío${late > 1 ? 's' : ''}` : '') : null,
     ),
+    fan.length
+      ? h(
+          'div',
+          { class: 'postal__fan', style: { '--n': String(fan.length) }, 'aria-hidden': 'true' },
+          fan.map((p, k) =>
+            h('img', { src: mediaUrl(p.thumb ?? p.src), alt: '', loading: 'lazy', decoding: 'async', style: { '--k': String(k), '--r': `${((r() * 2 - 1) * 5).toFixed(1)}deg` } }),
+          ),
+          e.photos.length > FAN_MAX ? h('span', { class: 'postal__more' }, `+${e.photos.length - FAN_MAX}`) : null,
+        )
+      : h('div', { class: 'postal__stamp', 'aria-hidden': 'true' }, h('span', null, year(e.date))),
   );
 }
 
@@ -146,7 +170,12 @@ export function eventDetail(ctx: ViewCtx, id: string, query: URLSearchParams): H
   return h(
     'article',
     { class: 'event-detail' },
-    h('a', { href: '#/recitales', class: 'back' }, '← Recitales'),
+    h(
+      'div',
+      { class: 'detail-bar' },
+      h('a', { href: '#/recitales', class: 'back' }, '← Recitales'),
+      editorOnly(`#/editar?tipo=evento&id=${encodeURIComponent(e.id)}`, '✎ Editar', 'btn--primary'),
+    ),
     pageHead(e.title, fmtRange(e.date, e.endDate), venue ? ' · ' : '', venue ? h('a', { href: `#/venues/${venue.id}` }, `${venue.name}, ${venue.city}`) : null),
     tabs,
     h('div', { class: 'layer', role: 'tabpanel' }, body),
