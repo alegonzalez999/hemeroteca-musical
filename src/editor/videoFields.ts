@@ -4,7 +4,8 @@ import { videoImage } from '../engine/cover';
 import { mediaUrl } from '../media';
 import { parseYoutube } from '../youtube';
 import { uploadImage, uploadVideo } from './api';
-import { kb, mediaKeys } from './images';
+import { kb, mediaKeys, sha256Hex } from './images';
+import { pickFrame } from './framePicker';
 import type { Progress } from './imageFields';
 import { fmtDuration, prepareClip, type PreparedClip } from './videos';
 
@@ -36,14 +37,39 @@ export function videosField(existing: Video[], onChange: () => void = () => {}) 
   const errors = h('div', { class: 'ed-msg', 'aria-live': 'polite' });
   const grid = h('ul', { class: 'ed-photos ed-videos' });
 
-  const tile = (img: string, badge: string, caption: HTMLInputElement, info: string, rm: HTMLButtonElement, extra = '') =>
+  /** Tapas elegidas a mano para clips YA guardados (id → imagen nueva). */
+  const newPosters = new Map<string, { blob: Blob; preview: string }>();
+
+  const picture = (img: string) => (img ? h('img', { src: img, alt: '' }) : h('div', { class: 'ed-photo__ph' }, '▶ sin tapa'));
+
+  /**
+   * Botón "Elegir tapa" de un clip. `videoSrc` es lo que se carga en el selector y
+   * `apply` recibe la imagen elegida. Reemplaza la vista previa del mosaico.
+   */
+  const frameButton = (videoSrc: () => string, apply: (blob: Blob) => string) => {
+    const btn: HTMLButtonElement = h('button', {
+      type: 'button',
+      class: 'btn btn--ghost ed-video__frame',
+      onclick: async () => {
+        const blob = await pickFrame(videoSrc());
+        if (!blob) return;
+        const preview = apply(blob);
+        btn.closest('li')?.querySelector('img, .ed-photo__ph')?.replaceWith(picture(preview));
+        onChange();
+      },
+    }, '🎞 Elegir tapa');
+    return btn;
+  };
+
+  const tile = (img: string, badge: string, caption: HTMLInputElement, info: string, rm: HTMLButtonElement, extra = '', frame?: HTMLButtonElement) =>
     h(
       'li',
       { class: `ed-photo ed-video ${extra}` },
-      img ? h('img', { src: img, alt: '' }) : h('div', { class: 'ed-photo__ph' }, '▶ sin tapa'),
+      picture(img),
       h('span', { class: 'ed-video__badge' }, badge),
       caption,
       info ? h('small', { class: 'ed-photo__info' }, info) : null,
+      frame ?? null,
       rm,
     );
 
@@ -52,7 +78,20 @@ export function videosField(existing: Video[], onChange: () => void = () => {}) 
     captions.set(v.id, cap);
     const rm = h('button', { type: 'button', class: 'btn btn--ghost ed-photo__rm', 'aria-label': 'Quitar video' }, '✕');
     const img = videoImage(v);
-    const li = tile(img ? mediaUrl(img) : '', v.kind === 'youtube' ? 'YouTube' : `Clip ${fmtDuration(v.duration)}`.trim(), cap, '', rm);
+    const frame =
+      v.kind === 'clip'
+        ? frameButton(
+            () => mediaUrl(v.src),
+            (blob) => {
+              const old = newPosters.get(v.id);
+              if (old) URL.revokeObjectURL(old.preview);
+              const preview = URL.createObjectURL(blob);
+              newPosters.set(v.id, { blob, preview });
+              return preview;
+            },
+          )
+        : undefined;
+    const li = tile(img ? mediaUrl(img) : '', v.kind === 'youtube' ? 'YouTube' : `Clip ${fmtDuration(v.duration)}`.trim(), cap, '', rm, '', frame);
     rm.onclick = () => {
       const gone = !removed.has(v.id);
       if (gone) removed.add(v.id);
@@ -68,10 +107,24 @@ export function videosField(existing: Video[], onChange: () => void = () => {}) 
   const addPending = (item: PendingClip | PendingYt, img: string, badge: string, info: string) => {
     pending.push(item);
     const rm = h('button', { type: 'button', class: 'btn btn--ghost ed-photo__rm', 'aria-label': 'Descartar video' }, '✕');
-    const li = tile(img, badge, item.caption, info, rm, 'is-new');
+    let local = '';
+    const frame =
+      item.kind === 'clip'
+        ? frameButton(
+            () => (local ||= URL.createObjectURL(item.c.file)),
+            (blob) => {
+              if (item.c.preview) URL.revokeObjectURL(item.c.preview);
+              item.c.poster = blob;
+              item.c.preview = URL.createObjectURL(blob);
+              return item.c.preview;
+            },
+          )
+        : undefined;
+    const li = tile(img, badge, item.caption, info, rm, 'is-new', frame);
     rm.onclick = () => {
       pending.splice(pending.indexOf(item), 1);
       if (item.kind === 'clip' && item.c.preview) URL.revokeObjectURL(item.c.preview);
+      if (local) URL.revokeObjectURL(local);
       li.remove();
       onChange();
     };
@@ -152,8 +205,8 @@ export function videosField(existing: Video[], onChange: () => void = () => {}) 
   function coverChoices(): CoverChoice[] {
     const out: CoverChoice[] = [];
     existing.forEach((v, i) => {
-      const img = videoImage(v);
-      if (img && !removed.has(v.id)) out.push({ token: v.id, src: mediaUrl(img), label: v.caption || `Video ${i + 1}` });
+      const img = newPosters.get(v.id)?.preview ?? (videoImage(v) && mediaUrl(videoImage(v)!));
+      if (img && !removed.has(v.id)) out.push({ token: v.id, src: img, label: v.caption || `Video ${i + 1}` });
     });
     for (const p of pending) {
       if (p.kind === 'clip' && p.c.preview) out.push({ token: `new-clip:${p.c.hash}`, src: p.c.preview, label: p.caption.value || 'Clip nuevo' });
@@ -166,13 +219,19 @@ export function videosField(existing: Video[], onChange: () => void = () => {}) 
   async function collect(recordId: string, progress: Progress): Promise<Video[]> {
     await busy;
     const short = recordId.replace(/^evt-/, '');
-    const out: Video[] = existing
-      .filter((v) => !removed.has(v.id))
-      .map((v) => {
-        const caption = captions.get(v.id)!.value.trim();
-        const { caption: _old, ...rest } = v;
-        return (caption ? { ...rest, caption } : rest) as Video;
-      });
+    const out: Video[] = [];
+    for (const v of existing) {
+      if (removed.has(v.id)) continue;
+      const caption = captions.get(v.id)!.value.trim();
+      const { caption: _old, ...rest } = v;
+      const next = (caption ? { ...rest, caption } : rest) as Video;
+      const np = newPosters.get(v.id);
+      if (np && next.kind === 'clip') {
+        progress('Subiendo tapa del video…');
+        next.poster = await uploadPoster(recordId, np.blob);
+      }
+      out.push(next);
+    }
     const clips = pending.filter((p): p is PendingClip => p.kind === 'clip');
     let n = 0;
     for (const p of pending) {
@@ -185,11 +244,7 @@ export function videosField(existing: Video[], onChange: () => void = () => {}) 
       const label = clips.length > 1 ? `Subiendo video ${n}/${clips.length}` : 'Subiendo video';
       const src = `media/events/${recordId}/${p.c.hash}.${p.c.ext}`;
       await uploadVideo(src, p.c.file, (f) => progress(`${label}… ${Math.round(f * 100)} %`));
-      let poster: string | undefined;
-      if (p.c.poster) {
-        poster = mediaKeys('events', recordId, { hash: p.c.hash, ext: p.c.poster.type === 'image/webp' ? 'webp' : 'jpg' }).thumb;
-        await uploadImage(poster, p.c.poster);
-      }
+      const poster = p.c.poster ? await uploadPoster(recordId, p.c.poster) : undefined;
       out.push({
         id: newVideoId(short, `new-clip:${p.c.hash}`),
         kind: 'clip',
@@ -203,6 +258,17 @@ export function videosField(existing: Video[], onChange: () => void = () => {}) 
   }
 
   return { el, collect, coverChoices };
+}
+
+/**
+ * La tapa se nombra con el hash de LA IMAGEN (no del video): si después elegís otro
+ * cuadro, es otro archivo y no choca con la caché inmutable de /media/.
+ */
+async function uploadPoster(recordId: string, blob: Blob): Promise<string> {
+  const hash = await sha256Hex(await blob.arrayBuffer(), 10);
+  const key = mediaKeys('events', recordId, { hash, ext: blob.type === 'image/webp' ? 'webp' : 'jpg' }).src;
+  await uploadImage(key, blob);
+  return key;
 }
 
 /**

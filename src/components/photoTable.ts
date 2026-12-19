@@ -1,6 +1,8 @@
 import { h } from '../dom';
 import { mediaUrl } from '../media';
-import type { Photo } from '../data/schema';
+import type { Photo, Video } from '../data/schema';
+import { videoImage } from '../engine/cover';
+import { youtubeEmbedUrl, youtubeWatchUrl } from '../youtube';
 import { clamp, hash, rng } from '../util';
 import { openModal } from './modal';
 import { prefersReducedMotion } from '../motion';
@@ -25,12 +27,24 @@ import { prefersReducedMotion } from '../motion';
  *   `touch-action: none` en cada foto evita que el navegador haga scroll/zoom
  *   mientras arrastrás, pero el fondo de la mesa sigue scrolleando normal.
  * - Accesibilidad: cada foto es un <button>. Enter/Espacio abre, flechas mueven.
+ * - Videos: son una polaroid más (misma mesa, mismo arrastre). En la mesa muestran la
+ *   tapa con un ▶; al abrirlos, la polaroid ampliada trae el reproductor en lugar de la
+ *   foto. El video recién se pide al abrir (nada se descarga mientras está en la mesa)
+ *   y se corta solo al cerrar, porque el <dialog> se saca del DOM.
  */
 
 export interface TablePhoto extends Photo {
   /** Contexto opcional para el modal cuando la mesa mezcla varios eventos. */
   subtitle?: string;
   href?: string;
+  /** Si está, la polaroid es un video: `src` es su tapa (puede faltar). */
+  video?: Video;
+}
+
+/** Un video como polaroid de la mesa: la imagen es la tapa del clip o la miniatura de YouTube. */
+export function videoAsPhoto(v: Video): TablePhoto {
+  const img = videoImage(v) ?? '';
+  return { id: v.id, src: img, caption: v.caption, takenAt: v.takenAt, video: v };
 }
 
 interface Pos {
@@ -80,10 +94,23 @@ export function photoTable({ photos, storageKey }: Options): HTMLElement {
   photos.forEach((p, i) => {
     positions[p.id] ??= scatter(p, i);
     zTop = Math.max(zTop, positions[p.id].z);
+    const label = p.caption ?? (p.video ? 'Video' : 'Foto');
     const el = h(
       'button',
-      { class: 'mesa__foto', role: 'listitem', type: 'button', 'aria-label': p.caption ?? 'Foto', dataset: { id: p.id } },
-      h('img', { src: mediaUrl(p.thumb ?? p.src), alt: p.caption ?? '', loading: 'lazy', decoding: 'async', draggable: 'false' }),
+      { class: `mesa__foto${p.video ? ' mesa__foto--video' : ''}`, role: 'listitem', type: 'button', 'aria-label': p.video ? `Video: ${label}` : label, dataset: { id: p.id } },
+      p.src
+        ? h('img', {
+            src: mediaUrl(p.thumb ?? p.src),
+            alt: p.caption ?? '',
+            loading: 'lazy',
+            decoding: 'async',
+            draggable: 'false',
+            referrerpolicy: p.video?.kind === 'youtube' ? 'no-referrer' : null,
+            // Sin red a YouTube (o tapa borrada): queda el "fotograma" vacío con el ▶.
+            onerror: p.video ? (e: Event) => (e.target as HTMLElement).replaceWith(h('span', { class: 'mesa__sin-tapa' })) : null,
+          })
+        : h('span', { class: 'mesa__sin-tapa' }),
+      p.video ? h('span', { class: 'mesa__play', 'aria-hidden': 'true' }, '▶') : null,
       p.caption ? h('span', { class: 'mesa__epigrafe epigrafe' }, p.caption) : null,
     );
     apply(el, positions[p.id]);
@@ -218,7 +245,7 @@ export function photoTable({ photos, storageKey }: Options): HTMLElement {
     h('span', { class: 'toolbar__hint' }, 'Arrastrá para desapilar · click o Enter para ampliar · flechas para mover'),
   );
 
-  return h('section', { class: 'mesa-wrap' }, toolbar, photos.length ? board : h('p', { class: 'empty' }, 'Todavía no hay fotos cargadas para este evento.'));
+  return h('section', { class: 'mesa-wrap' }, toolbar, photos.length ? board : h('p', { class: 'empty' }, 'Todavía no hay fotos ni videos cargados para este evento.'));
 }
 
 /**
@@ -233,7 +260,7 @@ function openPhoto(p: TablePhoto, rot: number) {
     h(
       'figure',
       { class: 'polaroid' },
-      h('img', { src: mediaUrl(p.src), alt: p.caption ?? '', decoding: 'async' }),
+      p.video ? player(p.video) : h('img', { src: mediaUrl(p.src), alt: p.caption ?? '', decoding: 'async' }),
       h(
         'figcaption',
         { class: 'polaroid__pie' },
@@ -241,9 +268,39 @@ function openPhoto(p: TablePhoto, rot: number) {
         p.subtitle ? h('div', { class: 'polaroid__sub' }, p.href ? h('a', { href: p.href }, p.subtitle) : p.subtitle) : null,
         p.notes ? h('p', { class: 'polaroid__notes' }, p.notes) : null,
         p.credit ? h('small', { class: 'polaroid__sub' }, `Foto: ${p.credit}`) : null,
+        p.video?.kind === 'youtube'
+          ? h('small', { class: 'polaroid__sub' }, h('a', { href: youtubeWatchUrl(p.video.youtubeId, p.video.start), target: '_blank', rel: 'noopener noreferrer' }, 'Ver en YouTube ↗'))
+          : null,
       ),
     ),
   );
+}
+
+/**
+ * Reproductor dentro de la polaroid ampliada. Abrir ya es "querer verlo", así que
+ * arranca solo (si el navegador lo permite; si no, queda en pausa con los controles).
+ * YouTube va por youtube-nocookie.com, que no deja cookies hasta que se reproduce.
+ */
+function player(v: Video): HTMLElement {
+  if (v.kind === 'youtube') {
+    return h('iframe', {
+      class: 'polaroid__media polaroid__media--yt',
+      src: youtubeEmbedUrl(v.youtubeId, v.start),
+      title: v.caption || 'Video de YouTube',
+      allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen',
+      allowfullscreen: true,
+      referrerpolicy: 'strict-origin-when-cross-origin',
+    });
+  }
+  return h('video', {
+    class: 'polaroid__media',
+    src: mediaUrl(v.src),
+    poster: v.poster ? mediaUrl(v.poster) : null,
+    controls: true,
+    autoplay: true,
+    playsinline: true,
+    preload: 'metadata',
+  });
 }
 
 function load(key: string): Record<string, Pos> {
