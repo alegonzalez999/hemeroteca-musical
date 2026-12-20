@@ -530,8 +530,16 @@ function eventForm(ctx: ViewCtx, ev?: LiveEvent): HTMLFormElement {
 
   // --- Line-up: filas dinámicas ---
   const rows = h('div', { class: 'ed-lineup' });
-  const addRow = (s?: LineupSlot) => rows.append(lineupRow(ctx, s));
-  (ev?.lineup.length ? ev.lineup : [undefined]).forEach(addRow);
+  // Fecha del evento como día por defecto de cada banda: las filas nuevas la traen
+  // ya puesta y, si cambiás la fecha, se actualiza en las filas vacías o que todavía
+  // tenían la fecha anterior (las que editaste a mano a otro día no se tocan).
+  let eventDate = ev?.date ?? '';
+  const addRow = (s?: LineupSlot) => rows.append(lineupRow(ctx, s, eventDate));
+  (ev?.lineup.length ? ev.lineup : [undefined]).forEach((s) => addRow(s));
+  const syncDays = (next: string) => {
+    for (const day of rows.querySelectorAll<HTMLInputElement>('input[name="s_day"]')) if (!day.value || day.value === eventDate) day.value = next;
+    eventDate = next;
+  };
 
   // --- Etapas ya usadas, para autocompletar ---
   const stages = [...new Set(ctx.data.events.map((e) => e.lifeStage).filter(Boolean))] as string[];
@@ -573,7 +581,7 @@ function eventForm(ctx: ViewCtx, ev?: LiveEvent): HTMLFormElement {
       h('legend', null, ev ? `Editando “${ev.title}”` : 'Recital o festival nuevo'),
       field('Tipo', select<EventType>('type', [['recital', 'Recital'], ['festival', 'Festival']], ev?.type)),
       field('Título', input('title', ev?.title, { required: true, placeholder: 'Ej: Spoon en Niceto' })),
-      field('Fecha', input('date', ev?.date, { type: 'date', required: true })),
+      field('Fecha', input('date', ev?.date, { type: 'date', required: true, onchange: (e: Event) => syncDays((e.target as HTMLInputElement).value) })),
       field('Hasta (festivales de varios días)', input('endDate', ev?.endDate, { type: 'date' })),
       field('Venue', venueSel),
       newVenue,
@@ -701,14 +709,14 @@ function resolveCover(token: string, recordId: string, photos: Photo[], videos: 
   return coverOptions({ photos, videos, ticket }).some((o) => o.id === id) ? id : undefined;
 }
 
-function lineupRow(ctx: ViewCtx, s?: LineupSlot): HTMLElement {
+function lineupRow(ctx: ViewCtx, s?: LineupSlot, defaultDay = ''): HTMLElement {
   const notes = h('input', { type: 'hidden', name: 's_notes', dataset: s?.notes ? { keep: s.notes } : {} });
   const row = h(
     'div',
     { class: 'ed-slot' },
     field('Banda', input('s_artist', s ? artistName(ctx, s.artistId) : '', { list: 'ed-artists', autocomplete: 'off' })),
     field('Estado', select<SlotStatus>('s_status', Object.entries(SLOT_LABEL) as [SlotStatus, string][], s?.status ?? 'visto')),
-    field('Día', input('s_day', s?.day, { type: 'date' })),
+    field('Día', input('s_day', s ? s.day : defaultDay, { type: 'date' })),
     field('Escenario', input('s_stage', s?.stage)),
     field('Hora', input('s_time', s?.time, { type: 'time' })),
     notes,

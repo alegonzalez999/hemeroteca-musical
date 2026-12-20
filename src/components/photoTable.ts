@@ -14,7 +14,8 @@ import { prefersReducedMotion } from '../motion';
  * --------------------
  * - Cada foto guarda su posición como FRACCIÓN del tamaño de la mesa (x, y ∈ [0,1])
  *   + rotación + z. Así el layout sobrevive a cambios de tamaño de ventana y a
- *   rotar el celular. Se persiste en localStorage por mesa (`storageKey`).
+ *   rotar el celular. No se guarda: cada vez que se abre la mesa la pila sale
+ *   mezclada al azar (posición, giro y qué foto queda arriba), igual que con "Mezclar".
  * - Durante el arrastre NO tocamos left/top (eso fuerza layout en cada frame):
  *   aplicamos `transform: translate3d()` en un requestAnimationFrame y recién al
  *   soltar convertimos el desplazamiento a left/top en %. Un único reflow por gesto.
@@ -22,7 +23,6 @@ import { prefersReducedMotion } from '../motion';
  *   el puntero se mueve más que un umbral (5px mouse, 10px touch/lápiz, porque el
  *   dedo tiembla). Si se suelta sin superar el umbral → abre el modal.
  * - z-index: cualquier pointerdown trae la foto al frente (contador monotónico).
- *   El orden se guarda, así lo que quedó arriba sigue arriba al volver.
  * - Pointer events + setPointerCapture: un solo código para mouse, touch y lápiz;
  *   `touch-action: none` en cada foto evita que el navegador haga scroll/zoom
  *   mientras arrastrás, pero el fondo de la mesa sigue scrolleando normal.
@@ -62,23 +62,29 @@ interface Options {
 const STORE_PREFIX = 'hemeroteca:mesa:';
 
 export function photoTable({ photos, storageKey }: Options): HTMLElement {
-  const key = STORE_PREFIX + storageKey;
-  let positions: Record<string, Pos> = load(key);
-  let zTop = Math.max(0, ...Object.values(positions).map((p) => p.z));
+  // Las versiones anteriores guardaban la pila en localStorage: se limpia lo viejo.
+  try {
+    localStorage.removeItem(STORE_PREFIX + storageKey);
+  } catch {
+    /* modo privado sin storage: nada que limpiar */
+  }
+  const positions: Record<string, Pos> = {};
+  let zTop = 0;
 
   let shuffleTimer = 0;
   const board = h('div', { class: 'mesa', role: 'list', 'aria-label': 'Mesa de fotos' });
   const els = new Map<string, HTMLButtonElement>();
 
-  const scatter = (p: TablePhoto, i: number): Pos => {
-    // Pila "natural": todas cerca del centro, con dispersión y rotación leve
-    // determinísticas por id → la primera vez siempre se ve igual.
-    const r = rng(hash(p.id));
+  // Pila "natural": todas cerca del centro, con dispersión y rotación leve al azar.
+  // `order` decide qué foto queda arriba (una permutación nueva en cada mezcla).
+  let order = shuffledOrder(photos.length);
+  const scatter = (_p: TablePhoto, i: number): Pos => {
+    const r = Math.random;
     return {
       x: clamp(0.5 + (r() - 0.5) * 0.55 - 0.1, 0.02, 0.78),
       y: clamp(0.45 + (r() - 0.5) * 0.5 - 0.1, 0.02, 0.72),
       r: (r() - 0.5) * 14, // ±7°
-      z: i + 1,
+      z: order[i] + 1,
     };
   };
 
@@ -89,10 +95,8 @@ export function photoTable({ photos, storageKey }: Options): HTMLElement {
     el.style.transform = `rotate(${pos.r}deg)`;
   };
 
-  const save = () => localStorage.setItem(key, JSON.stringify(positions));
-
   photos.forEach((p, i) => {
-    positions[p.id] ??= scatter(p, i);
+    positions[p.id] = scatter(p, i);
     zTop = Math.max(zTop, positions[p.id].z);
     const label = p.caption ?? (p.video ? 'Video' : 'Foto');
     const el = h(
@@ -162,7 +166,6 @@ export function photoTable({ photos, storageKey }: Options): HTMLElement {
         const pos = positions[p.id];
         pos.x = clamp(pos.x + gesture.dx / rect.width, -0.05, 0.92);
         pos.y = clamp(pos.y + gesture.dy / rect.height, -0.05, 0.9);
-        save();
       }
       apply(el, positions[p.id]);
       // "Asentar" la foto sobre la mesa: la escala vuelve de 1.04 a 1 con un rebote corto.
@@ -191,7 +194,6 @@ export function photoTable({ photos, storageKey }: Options): HTMLElement {
       pos.y = clamp(pos.y + mv[1], -0.05, 0.9);
       bringToFront();
       apply(el, pos);
-      save();
     });
   }
 
@@ -209,13 +211,12 @@ export function photoTable({ photos, storageKey }: Options): HTMLElement {
       apply(els.get(p.id)!, positions[p.id]);
     });
     zTop = photos.length;
-    save();
   };
 
   const toolbar = h(
     'div',
     { class: 'toolbar' },
-    h('button', { class: 'btn', type: 'button', onclick: () => relayout((p, i) => ({ ...scatter({ ...p, id: p.id + Math.random() }, i) })) }, 'Mezclar'),
+    h('button', { class: 'btn', type: 'button', onclick: () => ((order = shuffledOrder(photos.length)), relayout(scatter)) }, 'Mezclar'),
     h(
       'button',
       {
@@ -228,19 +229,6 @@ export function photoTable({ photos, storageKey }: Options): HTMLElement {
         },
       },
       'Desplegar',
-    ),
-    h(
-      'button',
-      {
-        class: 'btn btn--ghost',
-        type: 'button',
-        onclick: () => {
-          localStorage.removeItem(key);
-          positions = {};
-          relayout(scatter);
-        },
-      },
-      'Restablecer pila',
     ),
     h('span', { class: 'toolbar__hint' }, 'Arrastrá para desapilar · click o Enter para ampliar · flechas para mover'),
   );
@@ -303,11 +291,12 @@ function player(v: Video): HTMLElement {
   });
 }
 
-function load(key: string): Record<string, Pos> {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as Record<string, Pos>) : {};
-  } catch {
-    return {};
+/** Permutación al azar de 0..n-1 (Fisher–Yates). */
+function shuffledOrder(n: number): number[] {
+  const a = Array.from({ length: n }, (_, i) => i);
+  for (let i = n - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
   }
+  return a;
 }
