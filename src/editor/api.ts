@@ -96,3 +96,18 @@ export function uploadVideo(key: string, blob: Blob, onProgress: (fraction: numb
     xhr.send(blob);
   });
 }
+
+/** Pide al Worker que copie a R2 una imagen enlazada a Deezer/Bandcamp. Devuelve la clave. */
+export async function importExternalImage(req: { url: string; collection: 'cds' | 'wishlist'; id: string; thumb: boolean }): Promise<string> {
+  const res = await fetch(`${base}admin/api/import-image`, {
+    method: 'POST',
+    redirect: 'manual',
+    credentials: 'same-origin',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(req),
+  });
+  if (res.type === 'opaqueredirect') throw new SaveError('Se venció la sesión. Volvé a ingresar y probá de nuevo.');
+  const body = (await res.json().catch(() => ({}))) as { error?: string; key?: string };
+  if (!res.ok || !body.key) throw new SaveError(body.error ?? `Error ${res.status}`);
+  return body.key;
+}

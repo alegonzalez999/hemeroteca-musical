@@ -10,6 +10,7 @@
  *     GET  /admin/api/me   → quién soy (lo usa el editor para saber si puede guardar)
  *     POST /admin/api/save → aplica un lote de cambios validado (ver src/data/changes.ts)
  *     POST /admin/api/upload?key=media/... → guarda una imagen ya comprimida o un clip de video
+ *     POST /admin/api/import-image → copia a R2 una carátula enlazada a Deezer/Bandcamp
  *
  * Layout del bucket R2:
  *   data/<coleccion>.json              ← el dataset vivo
@@ -19,6 +20,7 @@
 import { COLLECTIONS, OPTIONAL_COLLECTIONS, type CollectionName, type Dataset } from '../src/data/schema';
 import { applyChanges, parseChangeSet } from '../src/data/changes';
 import { authenticate, type AccessEnv } from './access';
+import { importImage, parseImportRequest } from './importImage';
 import { checkUploadKey, contentRange, MAX_UPLOAD_BYTES, MAX_VIDEO_BYTES, sniffImage, sniffVideo } from './upload';
 
 export interface Env extends AccessEnv {
@@ -49,6 +51,7 @@ export default {
         if (path === '/admin/api/me' && req.method === 'GET') return json({ email: who.email });
         if (path === '/admin/api/save' && req.method === 'POST') return await save(req, env, who.email);
         if (path === '/admin/api/upload' && req.method === 'POST') return await upload(req, env, who.email);
+        if (path === '/admin/api/import-image' && req.method === 'POST') return await importExternal(req, env);
         return json({ error: 'No existe' }, 404);
       }
 
@@ -185,6 +188,14 @@ async function uploadVideo(req: Request, env: Env, email: string, key: string, c
     return json({ error: 'El archivo no es un video MP4/MOV o WebM' }, 415);
   }
   return json({ ok: true, key, existed: false });
+}
+
+async function importExternal(req: Request, env: Env): Promise<Response> {
+  if (!sameOrigin(req)) return json({ error: 'Origen no permitido' }, 403);
+  const parsed = parseImportRequest(await req.json().catch(() => null));
+  if (typeof parsed === 'string') return json({ error: parsed }, 400);
+  const r = await importImage(parsed, env.BUCKET);
+  return 'key' in r ? json({ ok: true, key: r.key }) : json({ error: r.error }, r.status);
 }
 
 async function save(req: Request, env: Env, email: string): Promise<Response> {

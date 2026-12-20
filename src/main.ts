@@ -1,5 +1,4 @@
 import './styles/main.css';
-import './styles/editor.css';
 import { h } from './dom';
 import { loadDataset } from './data/load';
 import { validateDataset } from './data/validate';
@@ -19,7 +18,6 @@ import { venueDetail, venuesList } from './views/venues';
 import { cdsView } from './views/cds';
 import { todoView } from './views/todo';
 import { artistPage, artistsList } from './views/artist';
-import { editorView } from './views/editor';
 
 const NAV = [
   ['recitales', 'Recitales'],
@@ -87,7 +85,7 @@ async function start() {
         view = artistPage(ctx, id ?? '');
         break;
       case 'editar':
-        view = editorView(ctx, query);
+        view = lazyEditor(ctx, query);
         break;
       default:
         view = h('p', { class: 'empty' }, 'Sección inexistente. ', h('a', { href: '#/recitales' }, 'Ir a Recitales'));
@@ -112,3 +110,18 @@ start().catch((err) => {
   console.error(err);
   document.getElementById('app')!.replaceChildren(h('p', { class: 'empty' }, `No se pudo iniciar: ${String(err)}`));
 });
+
+/**
+ * El editor (formularios, compresión de imágenes, subidas, su CSS) es casi la mitad
+ * del código y solo lo usa quien carga datos: se baja aparte la primera vez que se
+ * entra a "Cargar" y queda en caché del navegador para las siguientes.
+ */
+function lazyEditor(ctx: ViewCtx, query: URLSearchParams): HTMLElement {
+  // Contenedor fijo (no un placeholder a reemplazar): así funciona aunque el módulo
+  // llegue antes de que la vista esté montada en la página.
+  const slot = h('div', null, h('p', { class: 'muted' }, 'Abriendo el editor…'));
+  import('./views/editor')
+    .then((m) => slot.replaceChildren(m.editorView(ctx, query)))
+    .catch(() => slot.replaceChildren(h('p', { class: 'empty' }, 'No se pudo abrir el editor. Revisá la conexión y recargá la página.')));
+  return slot;
+}
