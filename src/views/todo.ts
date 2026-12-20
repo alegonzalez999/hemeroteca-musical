@@ -5,6 +5,7 @@ import { saveChanges, SaveError, sessionOnce } from '../editor/api';
 import { go } from '../router';
 import type { TodoResolved, WishResolved } from '../engine/crossref';
 import { mediaUrl } from '../media';
+import { eventCover } from '../engine/cover';
 import { norm } from '../util';
 import { artistLink, pageHead, type ViewCtx } from './shared';
 
@@ -25,7 +26,10 @@ type View = 'bandas' | 'cds';
 const state = { showDone: true, showGot: false, q: '', editing: false };
 const ORDER: TodoPriority[] = ['antes-de-morir', 'me-gustaria', 'si-se-da'];
 
-export function todoView(ctx: ViewCtx, query: URLSearchParams): HTMLElement {
+export function todoView(ctx: ViewCtx, query: URLSearchParams, keepImages = false): HTMLElement {
+  // Cada vez que se entra al To-Do se vuelve a sortear la imagen de las bandas con
+  // varios CDs; al alternar el modo edición se conservan para que no "salten".
+  if (!keepImages) imageCache.clear();
   const view: View = query.get('ver') === 'cds' ? 'cds' : 'bandas';
   const tab = (v: View, label: string, n: number) =>
     h('a', { class: 'tab', href: v === 'cds' ? '#/todo?ver=cds' : '#/todo', role: 'tab', 'aria-selected': String(view === v) }, label, h('span', { class: 'muted' }, ` (${n})`));
@@ -46,7 +50,7 @@ export function todoView(ctx: ViewCtx, query: URLSearchParams): HTMLElement {
           ? `${pendingCds} por conseguir. Un CD pasa a “ya lo tenés” solo cuando lo cargás en la Discoteca.`
           : `${doneBands} de ${ctx.index.todo.length} cumplidos. Un ítem pasa a “cumplido” solo cuando cargás un recital donde viste a la banda.`,
       ),
-      h('div', { class: 'todo-actions' }, addLink(view), editToggle(() => root.replaceWith(todoView(ctx, query)))),
+      h('div', { class: 'todo-actions' }, addLink(view), editToggle(() => root.replaceWith(todoView(ctx, query, true)))),
     ),
     h('nav', { class: 'tabs', role: 'tablist' }, tab('bandas', 'Bandas para ver', pendingBands), tab('cds', 'CDs a buscar', pendingCds)),
     state.editing ? editBar() : null,
@@ -179,13 +183,27 @@ function card(ctx: ViewCtx, t: TodoResolved) {
   );
 }
 
+const imageCache = new Map<ID, Media | null>();
+
 /**
- * Imagen de referencia para una banda: la portada de un CD suyo de la Discoteca y, si
- * no hay, la carátula de un CD suyo en "a buscar". Siempre la miniatura (liviana).
+ * Imagen de referencia para una banda, por estética primero las carátulas:
+ *  1. la portada de un CD suyo de la Discoteca (al azar si hay varios),
+ *  2. la carátula de un CD suyo en "a buscar",
+ *  3. la portada de un recital donde la vi (foto → video → entrada), el más reciente.
+ * Siempre la miniatura (liviana). Se recuerda por banda mientras dure la vista.
  */
 function artistImage(ctx: ViewCtx, artistId: ID): Media | undefined {
-  const own = ctx.index.artists.get(artistId)?.cds.find((c) => c.images.front)?.images.front;
-  return own ?? ctx.data.wishlist.find((w) => w.artistId === artistId && w.cover)?.cover;
+  if (imageCache.has(artistId)) return imageCache.get(artistId) ?? undefined;
+  const ai = ctx.index.artists.get(artistId);
+  const fronts = (ai?.cds ?? []).flatMap((c) => (c.images.front ? [c.images.front] : []));
+  const wish = ctx.data.wishlist.find((w) => w.artistId === artistId && w.cover)?.cover;
+  const live = [...(ai?.shows ?? [])]
+    .sort((a, b) => b.event.date.localeCompare(a.event.date))
+    .map((s) => eventCover(s.event))
+    .find(Boolean);
+  const m = (fronts.length ? fronts[Math.floor(Math.random() * fronts.length)] : undefined) ?? wish ?? (live ? { src: live.src } : undefined);
+  imageCache.set(artistId, m ?? null);
+  return m;
 }
 
 /** Fondo decorativo de la ficha: ocupa el costado derecho y se desvanece hacia el texto. */
