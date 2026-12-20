@@ -1,4 +1,5 @@
-import type { Artist, Cd, Dataset, ID, ISODate, LineupSlot, LiveEvent, TodoItem, Venue } from '../data/schema';
+import type { Artist, Cd, Dataset, ID, ISODate, LineupSlot, LiveEvent, TodoItem, Venue, WishCd } from '../data/schema';
+import { norm } from '../util';
 
 /**
  * Motor de cruces.
@@ -38,6 +39,15 @@ export interface TodoResolved {
   auto: boolean;
 }
 
+/** CD a buscar, ya cruzado con la colección. */
+export interface WishResolved {
+  item: WishCd;
+  artist: Artist;
+  /** El CD de la colección que lo cumple (por vínculo manual o mismo artista + título). */
+  got?: Cd;
+  auto: boolean;
+}
+
 export type TimelineKind = 'show' | 'near-miss' | 'cd' | 'todo-alta' | 'todo-cumplido';
 
 export interface TimelineEntry {
@@ -69,6 +79,7 @@ export interface CrossIndex {
   /** Todos los near-misses que después se convirtieron en CD o show. */
   lateDiscoveries: NearMiss[];
   todo: TodoResolved[];
+  wishlist: WishResolved[];
 }
 
 const byDate = <T extends { date: ISODate }>(a: T, b: T) => a.date.localeCompare(b.date);
@@ -126,6 +137,17 @@ export function buildIndex(ds: Dataset): CrossIndex {
     todo.push((ai.todo = resolveTodo(item, ai, events)));
   }
 
+  // 4b) CDs a buscar: vínculo manual > mismo artista y mismo título en la colección.
+  const wishlist: WishResolved[] = [];
+  for (const item of ds.wishlist ?? []) {
+    const ai = artists.get(item.artistId);
+    if (!ai) continue;
+    const manual = item.cdId ? cds.get(item.cdId) : undefined;
+    const key = titleKey(item.title);
+    const got = manual ?? ai.cds.find((c) => titleKey(c.title) === key);
+    wishlist.push({ item, artist: ai.artist, got, auto: !manual && !!got });
+  }
+
   // 5) Pila por venue (más reciente arriba).
   const venueStacks = new Map<ID, LiveEvent[]>(ds.venues.map((v) => [v.id, []]));
   for (const e of eventsSorted) venueStacks.get(e.venueId)?.unshift(e);
@@ -133,8 +155,11 @@ export function buildIndex(ds: Dataset): CrossIndex {
   // 6) Línea de tiempo personal por artista.
   for (const ai of artists.values()) ai.timeline = buildTimeline(ai);
 
-  return { artists, venues, events, cds, eventsSorted, venueStacks, lateDiscoveries, todo };
+  return { artists, venues, events, cds, eventsSorted, venueStacks, lateDiscoveries, todo, wishlist };
 }
+
+/** Para comparar títulos: sin tildes, mayúsculas ni signos ("Kill 'Em All" = "kill em all"). */
+const titleKey = (t: string) => norm(t).replace(/['’´`]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 
 function resolveTodo(item: TodoItem, ai: ArtistIndex, events: Map<ID, LiveEvent>): TodoResolved {
   const base = { item, artist: ai.artist };

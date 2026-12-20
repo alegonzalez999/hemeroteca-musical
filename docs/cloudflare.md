@@ -85,12 +85,12 @@ Probá: entrá a la URL → **Cargar** → **Ingresar con Google** → arriba ti
 
 ## 5. Cargar datos
 
-**Desde cero:** usá **Cargar** en la web. El primer guardado crea los cinco JSON en R2.
+**Desde cero:** usá **Cargar** en la web. El primer guardado crea los JSON en R2.
 
 **Si ya tenés JSON armados** en `public/data/private/`:
 
 ```bash
-npm run r2 -- push-data          # valida y sube los 5 archivos (no pisa datos existentes sin --force)
+npm run r2 -- push-data          # valida y sube los archivos (no pisa datos existentes sin --force)
 npm run r2 -- pull-data backup/  # baja una copia de lo que hay en R2
 ```
 

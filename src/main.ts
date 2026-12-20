@@ -78,7 +78,7 @@ async function start() {
         view = cdsView(ctx, id);
         break;
       case 'todo':
-        view = todoView(ctx);
+        view = todoView(ctx, query);
         break;
       case 'artistas':
         view = artistsList(ctx);

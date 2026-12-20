@@ -1,7 +1,7 @@
 import { h } from '../dom';
 import type { ChangeSet } from '../data/changes';
-import type { Artist, ArtistStatus, Cd, CdFormat, EventType, LineupSlot, LiveEvent, Photo, SlotStatus, Ticket, TicketKind, TodoItem, TodoPriority, Venue, VenueKind, Video } from '../data/schema';
-import { COVER_TICKET, PRIORITY_LABEL, SLOT_LABEL, STATUS_LABEL, TICKET_LABEL } from '../data/schema';
+import type { Artist, ArtistStatus, Cd, CdFormat, EventType, LineupSlot, LiveEvent, Photo, SlotStatus, Ticket, TicketKind, TodoItem, TodoPriority, Venue, VenueKind, Video, WishCd } from '../data/schema';
+import { COVER_TICKET, PRIORITY_LABEL, SLOT_LABEL, STATUS_LABEL, TICKET_LABEL, WISH_PRIORITY_LABEL } from '../data/schema';
 import { coverField } from '../editor/coverField';
 import { newVideoId, videosField } from '../editor/videoFields';
 import { coverOptions } from '../engine/cover';
@@ -14,7 +14,7 @@ import { norm } from '../util';
 import { pageHead, type ViewCtx } from './shared';
 
 /**
- * Editor de recitales/festivales, discos y pendientes (To-Do).
+ * Editor de recitales/festivales, discos, pendientes (To-Do) y CDs a buscar.
  *
  * Estado: cada formulario es DOM nativo (inputs con `name`) y se lee recién al
  * guardar. No hay store intermedio: menos código y nada que sincronizar.
@@ -28,7 +28,7 @@ import { pageHead, type ViewCtx } from './shared';
  * sigue estando `npm run media`, que comprime en la compu y es más rápido.
  */
 
-type Kind = 'evento' | 'cd' | 'todo';
+type Kind = 'evento' | 'cd' | 'todo' | 'buscar';
 
 const FORMATS: CdFormat[] = ['CD', 'CD+DVD', '2xCD', 'Box', 'Single'];
 const VENUE_KINDS: VenueKind[] = ['club', 'teatro', 'estadio', 'predio', 'otro'];
@@ -39,7 +39,7 @@ export function editorView(appCtx: ViewCtx, query: URLSearchParams): HTMLElement
   // guardes arranca un archivo nuevo: el editor no debe ofrecer artistas/venues del ejemplo.
   const ctx = appCtx.source === 'sample' && import.meta.env.VITE_DATA_SOURCE === 'api' ? emptyCtx() : appCtx;
   const tipo = query.get('tipo');
-  const kind: Kind = tipo === 'cd' || tipo === 'todo' ? tipo : 'evento';
+  const kind: Kind = tipo === 'cd' || tipo === 'todo' || tipo === 'buscar' ? tipo : 'evento';
   const editId = query.get('id') ?? '';
 
   const status = h('div', { class: 'ed-session', role: 'status' }, 'Verificando sesión…');
@@ -53,21 +53,25 @@ export function editorView(appCtx: ViewCtx, query: URLSearchParams): HTMLElement
       ? [...ctx.data.cds].sort((a, b) => a.title.localeCompare(b.title)).map((c) => [c.id, `${artistName(ctx, c.artistId)} — ${c.title} (${c.year})`])
       : kind === 'todo'
         ? ctx.data.todo.map((t) => [t.id, `${artistName(ctx, t.artistId)} · ${PRIORITY_LABEL[t.priority]}`]).sort((a, b) => a[1].localeCompare(b[1]))
-        : [...ctx.data.events].sort((a, b) => b.date.localeCompare(a.date)).map((e) => [e.id, `${e.date} · ${e.title}`]);
+        : kind === 'buscar'
+          ? ctx.data.wishlist.map((w) => [w.id, `${artistName(ctx, w.artistId)} — ${w.title} · ${WISH_PRIORITY_LABEL[w.priority]}`]).sort((a, b) => a[1].localeCompare(b[1]))
+          : [...ctx.data.events].sort((a, b) => b.date.localeCompare(a.date)).map((e) => [e.id, `${e.date} · ${e.title}`]);
 
   const picker = h(
     'select',
     { 'aria-label': 'Editar uno existente', onchange: (e: Event) => go(`#/editar?tipo=${kind}${(e.target as HTMLSelectElement).value ? '&id=' + encodeURIComponent((e.target as HTMLSelectElement).value) : ''}`) },
-    h('option', { value: '' }, { cd: '➕ Disco nuevo', todo: '➕ Pendiente nuevo', evento: '➕ Recital o festival nuevo' }[kind]),
+    h('option', { value: '' }, { cd: '➕ Disco nuevo', todo: '➕ Banda nueva para ver', buscar: '➕ CD nuevo para buscar', evento: '➕ Recital o festival nuevo' }[kind]),
     existing.map(([id, label]) => h('option', { value: id, selected: id === editId }, label)),
   );
 
   const form =
     kind === 'cd'
-      ? cdForm(ctx, ctx.data.cds.find((c) => c.id === editId))
+      ? cdForm(ctx, ctx.data.cds.find((c) => c.id === editId), ctx.data.wishlist.find((w) => w.id === query.get('desde')))
       : kind === 'todo'
         ? todoForm(ctx, ctx.data.todo.find((t) => t.id === editId))
-        : eventForm(ctx, ctx.data.events.find((e) => e.id === editId));
+        : kind === 'buscar'
+          ? wishForm(ctx, ctx.data.wishlist.find((w) => w.id === editId))
+          : eventForm(ctx, ctx.data.events.find((e) => e.id === editId));
   body.append(h('div', { class: 'ed-picker' }, picker), form);
 
   getSession().then((s) => renderSession(status, form, s));
@@ -77,13 +81,13 @@ export function editorView(appCtx: ViewCtx, query: URLSearchParams): HTMLElement
     { class: 'editor' },
     pageHead('Cargar y editar', 'Los cambios se validan contra todo el archivo antes de guardarse. Cada guardado deja una copia de respaldo.'),
     status,
-    h('nav', { class: 'tabs', role: 'tablist' }, tab('evento', 'Recital / festival'), tab('cd', 'Disco'), tab('todo', 'To-Do')),
+    h('nav', { class: 'tabs', role: 'tablist' }, tab('evento', 'Recital / festival'), tab('cd', 'Disco'), tab('todo', 'Banda para ver'), tab('buscar', 'CD a buscar')),
     body,
   );
 }
 
 function emptyCtx(): ViewCtx {
-  const data = { artists: [], venues: [], events: [], cds: [], todo: [] };
+  const data = { artists: [], venues: [], events: [], cds: [], todo: [], wishlist: [] };
   return { data, index: buildIndex(data), source: 'api' };
 }
 
@@ -224,8 +228,9 @@ async function submitChanges(form: HTMLFormElement, msg: HTMLElement, build: (pr
 // Disco
 // ---------------------------------------------------------------------------
 
-function cdForm(ctx: ViewCtx, cd?: Cd): HTMLFormElement {
-  const front = singleImageField('cds', cd?.images.front, 'Portada');
+/** `from`: CD a buscar que se acaba de comprar. Precarga sus datos y reusa su carátula. */
+function cdForm(ctx: ViewCtx, cd?: Cd, from?: WishCd): HTMLFormElement {
+  const front = singleImageField('cds', cd?.images.front ?? from?.cover, 'Portada');
   const back = singleImageField('cds', cd?.images.back, 'Contratapa');
   const { msg, bar } = actions(
     cd
@@ -244,14 +249,14 @@ function cdForm(ctx: ViewCtx, cd?: Cd): HTMLFormElement {
     h(
       'fieldset',
       null,
-      h('legend', null, cd ? `Editando “${cd.title}”` : 'Disco nuevo'),
-      field('Artista', input('artist', cd ? artistName(ctx, cd.artistId) : '', { list: 'ed-artists', required: true, autocomplete: 'off' }), { hint: 'Si no existe, se crea.' }),
-      field('Título', input('title', cd?.title, { required: true })),
-      field('Año de edición', input('year', cd?.year, { type: 'number', min: 1900, max: 2100, required: true })),
+      h('legend', null, cd ? `Editando “${cd.title}”` : from ? `Lo compraste: “${from.title}”` : 'Disco nuevo'),
+      field('Artista', input('artist', cd ? artistName(ctx, cd.artistId) : from ? artistName(ctx, from.artistId) : '', { list: 'ed-artists', required: true, autocomplete: 'off' }), { hint: 'Si no existe, se crea.' }),
+      field('Título', input('title', cd?.title ?? from?.title, { required: true }), from ? { hint: 'Dejalo igual para que salga solo de “CDs a buscar”.' } : {}),
+      field('Año de edición', input('year', cd?.year ?? from?.year, { type: 'number', min: 1900, max: 2100, required: true })),
       field('Formato', select('format', FORMATS, cd?.format)),
       field('Sello', input('label', cd?.label)),
       field('Nº de catálogo', input('catalogNumber', cd?.catalogNumber)),
-      field('Edición', input('edition', cd?.edition, { placeholder: 'Ej: reedición 2014, digipak' })),
+      field('Edición', input('edition', cd?.edition ?? from?.edition, { placeholder: 'Ej: reedición 2014, digipak' })),
       field('Origen', input('origin', cd?.origin, { placeholder: 'Dónde o cómo lo conseguiste' })),
       field('Fecha en que lo conseguiste', input('acquiredAt', cd?.acquiredAt, { type: 'date' }), { hint: 'Sirve para detectar descubrimientos tardíos.' }),
       field('Tracklist', textarea('tracklist', cd ? formatTracklist(cd.tracklist) : '', 8), { wide: true, hint: 'Un tema por línea. Ej: “1. Hot Thoughts 3:44”' }),
@@ -291,6 +296,8 @@ function cdForm(ctx: ViewCtx, cd?: Cd): HTMLFormElement {
       });
       // Imágenes al final: solo se suben si todo lo demás validó.
       const images: Cd['images'] = { ...cd?.images };
+      // Si viene de "CDs a buscar", el vínculo manual garantiza que salga de la lista aunque cambies el título.
+      const linkWish = from && !from.cdId ? [{ ...from, cdId: record.id }] : [];
       const f = await front.collect(record.id, progress);
       const b = await back.collect(record.id, progress);
       if (f) images.front = f;
@@ -298,7 +305,7 @@ function cdForm(ctx: ViewCtx, cd?: Cd): HTMLFormElement {
       if (b) images.back = b;
       else delete images.back;
       record.images = images; // compact() no debe sacar el objeto de imágenes
-      return { changes: { upsert: { ...(created.length ? { artists: created } : {}), cds: [record] } }, goTo: `#/cds/${record.id}` };
+      return { changes: { upsert: { ...(created.length ? { artists: created } : {}), cds: [record], ...(linkWish.length ? { wishlist: linkWish } : {}) } }, goTo: `#/cds/${record.id}` };
     });
   });
   return form;
@@ -383,6 +390,90 @@ function todoForm(ctx: ViewCtx, item?: TodoItem): HTMLFormElement {
         fulfilledByEventId: val(form, 'fulfilledBy'),
       });
       return { changes: { upsert: { ...(artists.length ? { artists } : {}), todo: [record] } }, goTo: '#/todo' };
+    });
+  });
+  return form;
+}
+
+// ---------------------------------------------------------------------------
+// CD a buscar
+// ---------------------------------------------------------------------------
+
+const WISH_PRIORITIES = Object.entries(WISH_PRIORITY_LABEL) as [TodoPriority, string][];
+
+/**
+ * Pasa a "ya lo tenés" solo cuando se carga en la Discoteca un CD del mismo artista y
+ * título. Si el título no coincide (otra edición, un compilado), se vincula a mano.
+ */
+function wishForm(ctx: ViewCtx, item?: WishCd): HTMLFormElement {
+  const cover = singleImageField('wishlist', item?.cover, 'Carátula');
+  const cds = [...ctx.data.cds].sort((a, b) => artistName(ctx, a.artistId).localeCompare(artistName(ctx, b.artistId)) || a.title.localeCompare(b.title));
+  const { msg, bar } = actions(
+    item
+      ? async () => {
+          await saveChanges({ delete: { wishlist: [item.id] } });
+          location.hash = '#/todo?ver=cds';
+          location.reload();
+        }
+      : undefined,
+  );
+
+  const form = h(
+    'form',
+    { class: 'ed-form' },
+    artistDatalist(ctx),
+    h(
+      'fieldset',
+      null,
+      h('legend', null, item ? `Editando “${item.title}”` : 'CD nuevo para buscar'),
+      field('Artista', input('artist', item ? artistName(ctx, item.artistId) : '', { list: 'ed-artists', required: true, autocomplete: 'off' }), { hint: 'Si no existe, se crea.' }),
+      field('Disco', input('title', item?.title, { required: true })),
+      field('Año', input('year', item?.year, { type: 'number', min: 1900, max: 2100 })),
+      field('Prioridad', select('priority', WISH_PRIORITIES, item?.priority ?? 'me-gustaria')),
+      field('Qué edición', input('edition', item?.edition, { placeholder: 'Ej: la nacional, no el remaster' }), { wide: true }),
+      field('Notas', textarea('notes', item?.notes, 2), { wide: true, hint: 'Lo que te sirva en la disquería: precio máximo, dónde lo viste…' }),
+      field('Anotado el', input('addedAt', item?.addedAt ?? today(), { type: 'date', required: true })),
+      field(
+        'Ya lo tengo',
+        select('cdId', [[AUTO, 'Automático (si cargo ese disco en la Discoteca)'], ...cds.map((c): [string, string] => [c.id, `${artistName(ctx, c.artistId)} — ${c.title}`])], item?.cdId ?? AUTO),
+        { wide: true, hint: 'Vinculalo a mano solo si el título de tu CD no coincide.' },
+      ),
+    ),
+    h(
+      'fieldset',
+      null,
+      h('legend', null, 'Carátula'),
+      group('Carátula', cover.el),
+      h('p', { class: 'muted small' }, 'Sirve de referencia en la lista y, cuando lo compres, pasa como portada a la Discoteca.'),
+    ),
+    item && !item.cdId
+      ? h('p', null, h('a', { class: 'btn', href: `#/editar?tipo=cd&desde=${encodeURIComponent(item.id)}` }, '✔ Lo compré: pasarlo a la Discoteca'))
+      : null,
+    bar,
+  );
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    submitChanges(form, msg, async (progress) => {
+      const created: Artist[] = [];
+      const taken = allIds(ctx);
+      const name = val(form, 'artist');
+      const artistId = resolveArtist(ctx, name, created, taken);
+      const title = val(form, 'title');
+      const record: WishCd = compact({
+        id: item?.id ?? uniqueId('want', `${name} ${title}`, taken),
+        artistId,
+        title,
+        year: num(val(form, 'year')),
+        priority: val(form, 'priority') as TodoPriority,
+        addedAt: val(form, 'addedAt'),
+        edition: val(form, 'edition'),
+        notes: val(form, 'notes'),
+        cdId: val(form, 'cdId'),
+      });
+      const img = await cover.collect(record.id, progress);
+      if (img) record.cover = img;
+      return { changes: { upsert: { ...(created.length ? { artists: created } : {}), wishlist: [record] } }, goTo: '#/todo?ver=cds' };
     });
   });
   return form;

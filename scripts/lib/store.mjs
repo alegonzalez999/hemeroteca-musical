@@ -9,7 +9,9 @@ import { dirname, join } from 'node:path';
 
 if (existsSync('.env')) process.loadEnvFile('.env');
 
-export const COLLECTIONS = ['artists', 'venues', 'events', 'cds', 'todo'];
+export const COLLECTIONS = ['artists', 'venues', 'events', 'cds', 'todo', 'wishlist'];
+/** Agregadas después de la v1: si faltan, cuentan como lista vacía. */
+export const OPTIONAL_COLLECTIONS = ['wishlist'];
 
 /** @typedef {{ name: string, getJson(key: string): Promise<{ value: any, etag: string | null } | null>, putJson(key: string, value: any, etag?: string | null): Promise<void>, putFile(key: string, body: Buffer, type: string): Promise<void>, exists(key: string): Promise<boolean> }} Store */
 
@@ -83,7 +85,7 @@ export function localStore(root = 'public') {
 
 export async function loadDataset(store) {
   const entries = await Promise.all(COLLECTIONS.map(async (c) => [c, await store.getJson(`data/${c}.json`)]));
-  const missing = entries.filter(([, v]) => !v).map(([c]) => c);
+  const missing = entries.filter(([c, v]) => !v && !OPTIONAL_COLLECTIONS.includes(c)).map(([c]) => c);
   return {
     missing,
     data: Object.fromEntries(entries.map(([c, v]) => [c, v?.value ?? []])),

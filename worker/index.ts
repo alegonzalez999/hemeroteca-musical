@@ -16,7 +16,7 @@
  *   history/<coleccion>/<fecha>.json   ← copia anterior a cada guardado (backup automático)
  *   media/...                          ← imágenes (las sube el editor o `npm run media`)
  */
-import { COLLECTIONS, type CollectionName, type Dataset } from '../src/data/schema';
+import { COLLECTIONS, OPTIONAL_COLLECTIONS, type CollectionName, type Dataset } from '../src/data/schema';
 import { applyChanges, parseChangeSet } from '../src/data/changes';
 import { authenticate, type AccessEnv } from './access';
 import { checkUploadKey, contentRange, MAX_UPLOAD_BYTES, MAX_VIDEO_BYTES, sniffImage, sniffVideo } from './upload';
@@ -199,13 +199,14 @@ async function save(req: Request, env: Env, email: string): Promise<Response> {
     return json({ error: (err as Error).message }, 400);
   }
 
-  // Leemos las 5 colecciones con su etag para detectar escrituras concurrentes.
+  // Leemos todas las colecciones con su etag para detectar escrituras concurrentes.
   const current = await Promise.all(COLLECTIONS.map((c) => env.BUCKET.get(`data/${c}.json`)));
-  const missing = COLLECTIONS.filter((_, i) => !current[i]);
-  if (missing.length && missing.length < COLLECTIONS.length) {
+  const missing = COLLECTIONS.filter((c, i) => !current[i] && !OPTIONAL_COLLECTIONS.includes(c));
+  const required = COLLECTIONS.length - OPTIONAL_COLLECTIONS.length;
+  if (missing.length && missing.length < required) {
     return json({ error: `Faltan colecciones en R2: ${missing.join(', ')}. Subí el dataset completo con "npm run r2 -- push-data".` }, 409);
   }
-  const fresh = missing.length === COLLECTIONS.length; // bucket vacío: arrancamos de cero
+  const fresh = missing.length === required; // bucket vacío: arrancamos de cero
 
   const before = {} as Dataset;
   const texts = {} as Record<CollectionName, string>;
@@ -217,7 +218,7 @@ async function save(req: Request, env: Env, email: string): Promise<Response> {
   const result = applyChanges(before, changes);
   if (result.newErrors.length) return json({ error: 'El cambio deja datos inconsistentes', problems: result.newErrors }, 422);
 
-  // Si arrancamos de cero se escriben las 5; si no, solo las que cambiaron.
+  // Si arrancamos de cero se escriben todas; si no, solo las que cambiaron.
   const toWrite = fresh ? [...COLLECTIONS] : result.touched;
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
 

@@ -182,21 +182,52 @@ export interface TodoItem {
   fulfilledByEventId?: ID;
 }
 
+/**
+ * CD que quiero conseguir (la lista para llevar a la disquería). Pasa a "conseguido"
+ * solo cuando entra a la colección un CD del mismo artista con el mismo título
+ * (sin importar mayúsculas ni tildes), o el que se vincule a mano con `cdId`.
+ * Reusa las prioridades del To-Do con otra etiqueta (WISH_PRIORITY_LABEL).
+ */
+export interface WishCd {
+  id: ID;
+  artistId: ID;
+  title: string;
+  year?: number;
+  priority: TodoPriority;
+  addedAt: ISODate;
+  /** Qué edición busco ("la nacional", "no el remaster", "con el DVD"…). */
+  edition?: string;
+  notes?: string;
+  /** Vínculo manual con el CD de la colección, si el título no coincide. */
+  cdId?: ID;
+  /** Carátula de referencia. Al comprarlo se reusa como portada del CD en la Discoteca. */
+  cover?: Media;
+}
+
 export interface Dataset {
   artists: Artist[];
   venues: Venue[];
   events: LiveEvent[];
   cds: Cd[];
   todo: TodoItem[];
+  wishlist: WishCd[];
 }
 
-export const COLLECTIONS = ['artists', 'venues', 'events', 'cds', 'todo'] as const;
+export const COLLECTIONS = ['artists', 'venues', 'events', 'cds', 'todo', 'wishlist'] as const;
 export type CollectionName = (typeof COLLECTIONS)[number];
+/** Colecciones agregadas después de la v1: si el archivo no existe todavía, cuentan como lista vacía. */
+export const OPTIONAL_COLLECTIONS: readonly CollectionName[] = ['wishlist'];
 
 export const PRIORITY_LABEL: Record<TodoPriority, string> = {
   'antes-de-morir': 'Sí o sí antes de morir',
   'me-gustaria': 'Me gustaría ver',
   'si-se-da': 'Si tengo la oportunidad',
+};
+
+export const WISH_PRIORITY_LABEL: Record<TodoPriority, string> = {
+  'antes-de-morir': 'Lo compro sí o sí',
+  'me-gustaria': 'Me gustaría tenerlo',
+  'si-se-da': 'Si aparece a buen precio',
 };
 
 export const SLOT_LABEL: Record<SlotStatus, string> = {

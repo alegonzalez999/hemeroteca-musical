@@ -95,7 +95,7 @@ export function exifDate(bytes: Uint8Array): string | undefined {
 }
 
 /** Claves en R2: mismas carpetas que `npm run media`. */
-export function mediaKeys(collection: 'events' | 'cds' | 'venues', recordId: string, c: Pick<Compressed, 'hash' | 'ext'>) {
+export function mediaKeys(collection: 'events' | 'cds' | 'venues' | 'wishlist', recordId: string, c: Pick<Compressed, 'hash' | 'ext'>) {
   const dir = `media/${collection}/${recordId}`;
   return { src: `${dir}/${c.hash}.${c.ext}`, thumb: `${dir}/${c.hash}-thumb.${c.ext}` };
 }

@@ -47,6 +47,7 @@ describe('validación de videos y portada', () => {
     events: [e],
     cds: [],
     todo: [],
+    wishlist: [],
   });
 
   it('acepta un recital con clip, YouTube y portada válida', () => {

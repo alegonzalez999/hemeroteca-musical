@@ -6,6 +6,7 @@ describe('checkUploadKey', () => {
     expect(checkUploadKey('media/events/evt-2024-05-11-spoon-en-niceto/0a1b2c3d4e.webp')).toEqual({ ok: true, contentType: 'image/webp', video: false });
     expect(checkUploadKey('media/events/evt-2024-05-11-spoon-en-niceto/0a1b2c3d4e-thumb.jpg')).toEqual({ ok: true, contentType: 'image/jpeg', video: false });
     expect(checkUploadKey('media/cds/cd-spoon-hot-thoughts/0a1b2c3d4e.webp').ok).toBe(true);
+    expect(checkUploadKey('media/wishlist/want-radiohead-in-rainbows/0a1b2c3d4e-thumb.webp').ok).toBe(true);
   });
 
   it('rechaza rutas fuera de media/, con ../, colección cruzada o extensión rara', () => {
@@ -17,6 +18,7 @@ describe('checkUploadKey', () => {
       'media/events/evt-x/NOHEX12345.webp',
       'media/events/evt-x/sub/0a1b2c3d4e.webp',
       'media/events/EVT-X/0a1b2c3d4e.webp',
+      'media/wishlist/cd-spoon-hot-thoughts/0a1b2c3d4e.webp',
     ]) {
       expect(checkUploadKey(key).ok, key).toBe(false);
     }
