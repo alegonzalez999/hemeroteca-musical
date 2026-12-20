@@ -332,6 +332,7 @@ function today(): string {
  * si se cambia acá, se guarda en el artista (y se ve también en su página).
  */
 function todoForm(ctx: ViewCtx, item?: TodoItem): HTMLFormElement {
+  const image = singleImageField('todo', item?.image, 'Imagen');
   const artist = item ? ctx.data.artists.find((a) => a.id === item.artistId) : undefined;
   const events = [...ctx.data.events].sort((a, b) => b.date.localeCompare(a.date));
   const { msg, bar } = actions(
@@ -363,12 +364,19 @@ function todoForm(ctx: ViewCtx, item?: TodoItem): HTMLFormElement {
       ),
       field('Notas', textarea('notes', item?.notes), { wide: true }),
     ),
+    h(
+      'fieldset',
+      null,
+      h('legend', null, 'Imagen (opcional)'),
+      group('Imagen', image.el),
+      h('p', { class: 'muted small' }, 'Si no subís ninguna, la ficha usa la carátula de un CD de la banda (de la Discoteca o de los CDs a buscar).'),
+    ),
     bar,
   );
 
   form.addEventListener('submit', (e) => {
     e.preventDefault();
-    submitChanges(form, msg, async () => {
+    submitChanges(form, msg, async (progress) => {
       const created: Artist[] = [];
       const taken = allIds(ctx);
       const name = val(form, 'artist');
@@ -389,6 +397,8 @@ function todoForm(ctx: ViewCtx, item?: TodoItem): HTMLFormElement {
         notes: val(form, 'notes'),
         fulfilledByEventId: val(form, 'fulfilledBy'),
       });
+      const img = await image.collect(record.id, progress);
+      if (img) record.image = img;
       return { changes: { upsert: { ...(artists.length ? { artists } : {}), todo: [record] } }, goTo: '#/todo' };
     });
   });

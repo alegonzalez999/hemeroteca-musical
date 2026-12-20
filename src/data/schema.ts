@@ -180,6 +180,9 @@ export interface TodoItem {
   /** Vínculo manual opcional. Si falta, el motor busca el primer show visto
    *  posterior a `addedAt` y marca el ítem como cumplido automáticamente. */
   fulfilledByEventId?: ID;
+  /** Imagen de referencia propia (opcional). Si falta, la ficha usa la carátula de un
+   *  CD de la banda (Discoteca o "a buscar"). */
+  image?: Media;
 }
 
 /**

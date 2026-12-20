@@ -11,8 +11,8 @@
 export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 
 // media/<colección>/<id del registro>/<hash>[-thumb].<ext> — lo mismo que genera `npm run media`.
-const KEY = /^media\/(events|cds|venues|wishlist)\/((?:evt|cd|ven|want)-[a-z0-9-]{1,120})\/([a-f0-9]{10})(-thumb)?\.(webp|jpg)$/;
-const PREFIX = { events: 'evt-', cds: 'cd-', venues: 'ven-', wishlist: 'want-' } as const;
+const KEY = /^media\/(events|cds|venues|wishlist|todo)\/((?:evt|cd|ven|want|todo)-[a-z0-9-]{1,120})\/([a-f0-9]{10})(-thumb)?\.(webp|jpg)$/;
+const PREFIX = { events: 'evt-', cds: 'cd-', venues: 'ven-', wishlist: 'want-', todo: 'todo-' } as const;
 const TYPES = { webp: 'image/webp', jpg: 'image/jpeg' } as const;
 
 /**
