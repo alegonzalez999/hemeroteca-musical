@@ -46,10 +46,10 @@ export function todoView(ctx: ViewCtx, query: URLSearchParams): HTMLElement {
           ? `${pendingCds} por conseguir. Un CD pasa a “ya lo tenés” solo cuando lo cargás en la Discoteca.`
           : `${doneBands} de ${ctx.index.todo.length} cumplidos. Un ítem pasa a “cumplido” solo cuando cargás un recital donde viste a la banda.`,
       ),
-      editToggle(() => root.replaceWith(todoView(ctx, query))),
+      h('div', { class: 'todo-actions' }, addLink(view), editToggle(() => root.replaceWith(todoView(ctx, query)))),
     ),
     h('nav', { class: 'tabs', role: 'tablist' }, tab('bandas', 'Bandas para ver', pendingBands), tab('cds', 'CDs a buscar', pendingCds)),
-    state.editing ? editBar(view) : null,
+    state.editing ? editBar() : null,
     view === 'cds' ? cdsList(ctx) : bandsBoard(ctx),
   );
   return root;
@@ -83,15 +83,23 @@ function editToggle(rerender: () => void) {
   return b;
 }
 
-function editBar(view: View) {
+function editBar() {
   status.textContent = '';
   return h(
     'div',
     { class: 'todo-edit' },
     h('span', { class: 'muted small' }, 'Tocá una ficha para editarla o arrastrala a otra prioridad', h('span', { class: 'todo-edit__touch' }, ' (en el celu, mantenela apretada un instante)'), '.'),
     status,
-    h('a', { class: 'edit-link', href: `#/editar?tipo=${view === 'cds' ? 'buscar' : 'todo'}` }, view === 'cds' ? '+ CD a buscar' : '+ banda'),
   );
+}
+
+/** "+ agregar" siempre a mano (con sesión), fuera del modo edición. */
+function addLink(view: View) {
+  const a = h('a', { class: 'edit-link', hidden: true, href: `#/editar?tipo=${view === 'cds' ? 'buscar' : 'todo'}` }, view === 'cds' ? '+ agregar CD' : '+ agregar banda');
+  sessionOnce().then((s) => {
+    if (s.state === 'in') a.hidden = false;
+  });
+  return a;
 }
 
 /**
@@ -165,7 +173,7 @@ function card(ctx: ViewCtx, t: TodoResolved) {
   return h(
     'article',
     { class: `todo-card todo-card--${t.status}`, 'data-id': t.item.id, title: t.status === 'cumplido' && t.fulfilledBy ? `Cumplido: ${t.fulfilledBy.title}` : undefined },
-    art(artistImage(ctx, t.artist.id)),
+    art(t.item.image ?? artistImage(ctx, t.artist.id)),
     h('div', { class: 'todo-card__head' }, artistLink(ctx, t.artist.id)),
     t.item.notes ? h('p', { class: 'small' }, t.item.notes) : null,
   );

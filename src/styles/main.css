@@ -438,7 +438,7 @@ input[type='checkbox'] { accent-color: var(--accent); }
 .edit-link:hover, .edit-link[aria-pressed='true'] { color: var(--accent); }
 .edit-link[hidden] { display: none; }
 .todo-edit { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin: -0.4rem 0 1rem; }
-.todo-edit .edit-link { margin-left: auto; }
+.todo-actions { display: flex; gap: 1rem; align-items: center; }
 .todo-edit__status:empty { display: none; }
 .todo-edit__touch { display: none; }
 @media (pointer: coarse) { .todo-edit__touch { display: inline; } }
