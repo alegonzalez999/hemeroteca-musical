@@ -5,17 +5,56 @@ import type { ArtistIndex } from '../engine/crossref';
 import { fmtShort, norm } from '../util';
 import { chip, lateLink, pageHead, type ViewCtx } from './shared';
 
-const state = { q: '' };
+/**
+ * Grupos del filtro del listado. Una banda entra si cumple CUALQUIERA de los tildados.
+ * "near" es lo que queda: bandas que solo aparecen como near-miss en line-ups de
+ * festivales (o sin ningún vínculo). Si un near-miss después se volvió CD o show,
+ * ya cae en "cds"/"vistas" y sigue apareciendo aunque se destilde "near".
+ */
+type Group = 'vistas' | 'cds' | 'todo' | 'near';
+const GROUPS: [Group, string][] = [
+  ['vistas', 'Vistas en vivo'],
+  ['cds', 'Con CDs'],
+  ['todo', 'En el To-Do'],
+  ['near', 'Solo near-miss'],
+];
+const FILTER_KEY = 'hemeroteca:artistas:filtro';
+
+function loadGroups(): Set<Group> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(FILTER_KEY) ?? 'null');
+    if (Array.isArray(raw)) return new Set(raw.filter((g): g is Group => GROUPS.some(([k]) => k === g)));
+  } catch {
+    /* valor viejo o corrupto: se usa el default */
+  }
+  return new Set(GROUPS.map(([k]) => k));
+}
+
+const state = { q: '', groups: loadGroups() };
+
+function groupsOf(a: ArtistIndex, wishArtists: Set<string>): Group[] {
+  const g: Group[] = [];
+  if (a.shows.length) g.push('vistas');
+  if (a.cds.length || wishArtists.has(a.artist.id)) g.push('cds');
+  if (a.todo) g.push('todo');
+  if (!g.length) g.push('near');
+  return g;
+}
 
 export function artistsList(ctx: ViewCtx): HTMLElement {
-  const all = [...ctx.index.artists.values()].sort((a, b) => a.artist.name.localeCompare(b.artist.name));
+  const wishArtists = new Set(ctx.data.wishlist.map((w) => w.artistId));
+  const all = [...ctx.index.artists.values()]
+    .sort((a, b) => a.artist.name.localeCompare(b.artist.name))
+    .map((a) => ({ a, groups: groupsOf(a, wishArtists) }));
+  const count = h('p', { class: 'muted small artist-count', 'aria-live': 'polite' });
   const ul = h('ul', { class: 'artist-list' });
   const render = () => {
     const q = norm(state.q);
+    const shown = all.filter(({ a, groups }) => groups.some((g) => state.groups.has(g)) && (!q || norm(a.artist.name).includes(q)));
+    count.textContent = shown.length === all.length ? `${all.length} artistas` : `${shown.length} de ${all.length} artistas`;
     ul.replaceChildren(
-      ...all
-        .filter((a) => !q || norm(a.artist.name).includes(q))
-        .map((a) =>
+      ...shown
+        .map(({ a }) =>
           h(
             'li',
             null,
@@ -31,6 +70,28 @@ export function artistsList(ctx: ViewCtx): HTMLElement {
     null,
     pageHead('Artistas', 'Cada ficha cruza shows, near-misses, CDs y To-Do.'),
     h('div', { class: 'filters' }, h('label', { class: 'grow' }, 'Buscar', h('input', { type: 'search', value: state.q, oninput: (e: Event) => ((state.q = (e.target as HTMLInputElement).value), render()) }))),
+    h(
+      'div',
+      { class: 'filters filters--groups', role: 'group', 'aria-label': 'Qué mostrar' },
+      ...GROUPS.map(([k, label]) =>
+        h(
+          'label',
+          { class: 'check' },
+          h('input', {
+            type: 'checkbox',
+            checked: state.groups.has(k),
+            onchange: (e: Event) => {
+              if ((e.target as HTMLInputElement).checked) state.groups.add(k);
+              else state.groups.delete(k);
+              localStorage.setItem(FILTER_KEY, JSON.stringify([...state.groups]));
+              render();
+            },
+          }),
+          label,
+        ),
+      ),
+    ),
+    count,
     ul,
   );
 }
