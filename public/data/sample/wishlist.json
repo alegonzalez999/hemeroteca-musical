@@ -1,0 +1,5 @@
+[
+  { "id": "want-radiohead-in-rainbows", "artistId": "art-radiohead", "title": "In Rainbows", "year": 2007, "priority": "antes-de-morir", "addedAt": "2019-05-02", "edition": "La edición en digipak", "notes": "Nunca lo vi en las bateas de usados." },
+  { "id": "want-khruangbin-con-todo-el-mundo", "artistId": "art-khruangbin", "title": "Con Todo El Mundo", "year": 2018, "priority": "me-gustaria", "addedAt": "2018-03-20" },
+  { "id": "want-spoon-hot-thoughts", "artistId": "art-spoon", "title": "Hot Thoughts", "year": 2017, "priority": "me-gustaria", "addedAt": "2018-03-20", "notes": "Anotado después del festival." }
+]

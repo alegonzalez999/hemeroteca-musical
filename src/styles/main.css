@@ -415,6 +415,45 @@ input[type='checkbox'] { accent-color: var(--accent); }
 .todo-card__head { display: flex; justify-content: space-between; gap: 0.5rem; align-items: center; font-weight: 600; }
 .todo-card--cumplido { opacity: 0.7; }
 
+/* Encabezado con el "editar" discreto (solo con sesión). */
+.todo-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+.todo-head .page-head { flex: 1; }
+.edit-link {
+  font-family: var(--font-mono); font-size: 0.75rem; text-transform: lowercase; letter-spacing: 0.04em;
+  color: var(--muted); background: none; border: 0; padding: 0.3rem 0.1rem; cursor: pointer; text-decoration: none; white-space: nowrap;
+}
+.edit-link:hover, .edit-link[aria-pressed='true'] { color: var(--accent); }
+.edit-link[hidden] { display: none; }
+.todo-edit { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin: -0.4rem 0 1rem; }
+.todo-edit .edit-link { margin-left: auto; }
+.todo-edit__status:empty { display: none; }
+.todo-edit__touch { display: none; }
+@media (pointer: coarse) { .todo-edit__touch { display: inline; } }
+
+/* Modo edición: las fichas se agarran; las columnas son destino. */
+.is-editing [data-id] { cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.is-editing [data-id] a { pointer-events: none; }
+.is-editing [data-priority] { outline: 1px dashed transparent; outline-offset: 3px; transition: outline-color var(--dur), background-color var(--dur); }
+.is-drag-active [data-priority] { outline-color: var(--line); }
+.is-drag-active [data-priority].is-over { outline-color: var(--accent); background-color: color-mix(in srgb, var(--accent) 8%, transparent); }
+.is-dragging { opacity: 0.35; }
+.drag-ghost { position: fixed; z-index: 1000; pointer-events: none; margin: 0; list-style: none; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45); opacity: 0.95; }
+
+/* CDs a buscar: filas compactas para consultar en la disquería desde el celular. */
+.wish { display: grid; gap: 1rem; }
+.wish__group { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.75rem 0.9rem; }
+.wish__group--antes-de-morir { border-left: 3px solid var(--danger); }
+.wish__group--me-gustaria { border-left: 3px solid var(--accent); }
+.wish__group--si-se-da { border-left: 3px solid var(--miss); }
+.wish__group > h2 { font-family: var(--font-display); font-weight: 400; font-size: 1.5rem; letter-spacing: 0.03em; margin: 0 0 0.4rem; }
+.wish__group ul { list-style: none; margin: 0; padding: 0; }
+.wish__row { padding: 0.55rem 0.25rem; border-top: 1px solid var(--line); display: grid; gap: 0.15rem; background: var(--panel); }
+.wish__row:first-child { border-top: 0; }
+.wish__main { display: flex; flex-wrap: wrap; gap: 0 0.5rem; align-items: baseline; font-size: 1.05rem; }
+.wish__title { font-style: italic; }
+.wish__row--got { opacity: 0.55; }
+@media (max-width: 600px) { .wish__main { flex-direction: column; gap: 0; } }
+
 /* ---------- Página de artista ---------- */
 .artist-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.9rem; box-shadow: var(--shadow-hard); }

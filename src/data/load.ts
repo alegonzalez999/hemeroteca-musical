@@ -1,4 +1,4 @@
-import { COLLECTIONS, type Dataset } from './schema';
+import { COLLECTIONS, OPTIONAL_COLLECTIONS, type Dataset } from './schema';
 
 export type DataSource = 'api' | 'private' | 'sample';
 
@@ -37,7 +37,11 @@ async function tryLoad(dir: string): Promise<Dataset | null> {
         // El dev server de Vite puede devolver index.html (200) para rutas que no existen:
         // por eso además del status miramos el content-type.
         const type = res.headers.get('content-type') ?? '';
-        if (!res.ok || !type.includes('json')) throw new Error(`${dir}/${name}.json no disponible`);
+        if (!res.ok || !type.includes('json')) {
+          // Una colección nueva que todavía no se creó no invalida el resto del dataset.
+          if (OPTIONAL_COLLECTIONS.includes(name)) return [name, []] as const;
+          throw new Error(`${dir}/${name}.json no disponible`);
+        }
         return [name, await res.json()] as const;
       }),
     );

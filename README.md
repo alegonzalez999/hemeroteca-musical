@@ -65,7 +65,7 @@ hemeroteca-musical/
 
 ## Modelo de datos
 
-Hay cinco colecciones y cada registro tiene un `id` único y estable con prefijo (`art-`, `ven-`, `evt-`, `cd-`, `todo-`; las fotos usan `ph-` y los videos `vid-`). Las relaciones se arman siempre por id:
+Hay seis colecciones y cada registro tiene un `id` único y estable con prefijo (`art-`, `ven-`, `evt-`, `cd-`, `todo-`, `want-`; las fotos usan `ph-` y los videos `vid-`). Las relaciones se arman siempre por id:
 
 | Colección | Relaciones |
 |---|---|
@@ -74,6 +74,7 @@ Hay cinco colecciones y cada registro tiene un `id` único y estable con prefijo
 | `events` | `venueId`, `lineup[].artistId` (con `status`: `visto` / `no-visto` / `ignorado`); opcional `videos[]` (clips en R2 o links de YouTube) y `cover` (id de la foto o video de la postal, o `"entrada"`) |
 | `cds` | `artistId` |
 | `todo` | `artistId`, opcional `fulfilledByEventId` |
+| `wishlist` | `artistId`, opcional `cdId`. CDs a buscar: pasan a "ya lo tenés" solos cuando entra a `cds` uno del mismo artista y título. Si el archivo no existe cuenta como `[]`. |
 
 **Lo derivado no se carga a mano.** `engine/crossref.ts` calcula al iniciar:
 
@@ -89,7 +90,7 @@ Si cargás un dato con una referencia rota, un id duplicado o una fecha mal escr
 
 ## Cargar tus datos
 
-1. Copiá `public/data/sample/` a `public/data/private/` y editá los JSON. **Tienen que existir los cinco archivos** (si no usás alguno, dejalo como `[]`). Si falta alguno, la app vuelve al dataset de ejemplo.
+1. Copiá `public/data/sample/` a `public/data/private/` y editá los JSON. **Tienen que existir los archivos de las colecciones** (si no usás alguno, dejalo como `[]`; `wishlist.json` es opcional). Si falta alguno, la app vuelve al dataset de ejemplo.
 2. Poné las imágenes en `public/media/private/…` y referencialas con rutas relativas:
    ```json
    { "id": "ph-2018-fest-01", "src": "media/private/2018/festival/01.webp", "thumb": "media/private/2018/festival/01-thumb.webp", "caption": "Fila de ingreso" }

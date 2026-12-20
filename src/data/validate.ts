@@ -34,6 +34,7 @@ export function validateDataset(ds: Dataset): string[] {
   });
   ds.cds.forEach((c) => register('cds', c.id));
   ds.todo.forEach((t) => register('todo', t.id));
+  (ds.wishlist ?? []).forEach((w) => register('wishlist', w.id));
 
   const artistIds = new Set(ds.artists.map((a) => a.id));
   const venueIds = new Set(ds.venues.map((v) => v.id));
@@ -90,6 +91,14 @@ export function validateDataset(ds: Dataset): string[] {
   for (const t of ds.todo) {
     if (todoArtists.has(t.artistId)) errors.push(`todo: "${t.artistId}" aparece más de una vez`);
     todoArtists.add(t.artistId);
+  }
+
+  const cdIds = new Set(ds.cds.map((c) => c.id));
+  for (const w of ds.wishlist ?? []) {
+    if (!artistIds.has(w.artistId)) errors.push(`wishlist ${w.id}: artistId "${w.artistId}" no existe`);
+    if (!w.title?.trim()) errors.push(`wishlist ${w.id}: falta el título`);
+    date(`wishlist ${w.id}`, w.addedAt);
+    if (w.cdId && !cdIds.has(w.cdId)) errors.push(`wishlist ${w.id}: cdId "${w.cdId}" no existe`);
   }
 
   return errors;

@@ -4,11 +4,12 @@ import venues from '../../public/data/sample/venues.json';
 import events from '../../public/data/sample/events.json';
 import cds from '../../public/data/sample/cds.json';
 import todo from '../../public/data/sample/todo.json';
+import wishlist from '../../public/data/sample/wishlist.json';
 import type { Dataset } from '../data/schema';
 import { validateDataset } from '../data/validate';
 import { buildIndex } from './crossref';
 
-const ds = { artists, venues, events, cds, todo } as unknown as Dataset;
+const ds = { artists, venues, events, cds, todo, wishlist } as unknown as Dataset;
 
 describe('dataset de ejemplo', () => {
   it('no tiene errores de integridad', () => {
@@ -76,5 +77,27 @@ describe('validación', () => {
     const errs = validateDataset(bad);
     expect(errs.some((e) => e.includes('duplicado'))).toBe(true);
     expect(errs.some((e) => e.includes('art-no-existe'))).toBe(true);
+  });
+});
+
+describe('CDs a buscar', () => {
+  it('marca conseguido el que ya está en la colección (mismo artista y título)', () => {
+    const idx = buildIndex(ds);
+    const byId = new Map(idx.wishlist.map((w) => [w.item.id, w]));
+    expect(byId.get('want-spoon-hot-thoughts')?.got?.id).toBe('cd-spoon-hot-thoughts');
+    expect(byId.get('want-spoon-hot-thoughts')?.auto).toBe(true);
+    expect(byId.get('want-radiohead-in-rainbows')?.got).toBeUndefined();
+  });
+
+  it('ignora tildes, mayúsculas y signos al comparar títulos', () => {
+    const extra = { ...ds, wishlist: [{ id: 'want-x', artistId: 'art-emapm', title: 'la sintesis okonor', priority: 'si-se-da', addedAt: '2020-01-01' }] } as Dataset;
+    expect(buildIndex(extra).wishlist[0].got?.id).toBe('cd-emapm-la-sintesis');
+  });
+
+  it('valida artista y cdId', () => {
+    const bad = { ...ds, wishlist: [{ id: 'want-y', artistId: 'art-nadie', title: 'X', priority: 'si-se-da', addedAt: '2020-01-01', cdId: 'cd-nada' }] } as Dataset;
+    const errs = validateDataset(bad);
+    expect(errs.some((e) => e.includes('art-nadie'))).toBe(true);
+    expect(errs.some((e) => e.includes('cd-nada'))).toBe(true);
   });
 });

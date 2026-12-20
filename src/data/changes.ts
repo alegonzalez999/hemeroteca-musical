@@ -65,7 +65,7 @@ export function applyChanges(before: Dataset, changes: ChangeSet): ApplyResult {
     const dels = new Set(changes.delete?.[name] ?? []);
     if (!ups.length && !dels.size) continue;
 
-    const list = (before[name] as { id: string }[]).filter((r) => !dels.has(r.id));
+    const list = ((before[name] ?? []) as { id: string }[]).filter((r) => !dels.has(r.id));
     for (const rec of ups) {
       const i = list.findIndex((r) => r.id === rec.id);
       if (i >= 0) list[i] = rec;
