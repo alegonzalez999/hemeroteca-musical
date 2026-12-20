@@ -1,11 +1,12 @@
 import { h } from '../dom';
 import { dragBetween } from '../components/dragBetween';
-import { PRIORITY_LABEL, STATUS_LABEL, WISH_PRIORITY_LABEL, type TodoPriority } from '../data/schema';
+import { PRIORITY_LABEL, WISH_PRIORITY_LABEL, type ID, type Media, type TodoPriority } from '../data/schema';
 import { saveChanges, SaveError, sessionOnce } from '../editor/api';
 import { go } from '../router';
 import type { TodoResolved, WishResolved } from '../engine/crossref';
-import { fmtShort, norm } from '../util';
-import { artistLink, chip, pageHead, type ViewCtx } from './shared';
+import { mediaUrl } from '../media';
+import { norm } from '../util';
+import { artistLink, pageHead, type ViewCtx } from './shared';
 
 /**
  * To-Do con dos listas: bandas para ver en vivo y CDs a buscar.
@@ -156,16 +157,32 @@ function bandsBoard(ctx: ViewCtx) {
 
 const rank = (t: TodoResolved) => ({ pendiente: 0, improbable: 1, cumplido: 2 })[t.status];
 
+/**
+ * Ficha mínima: banda y nota. El estado no se escribe; un cumplido solo se ve atenuado.
+ * La fecha de alta no se muestra: solo sirve para que cuenten los recitales posteriores.
+ */
 function card(ctx: ViewCtx, t: TodoResolved) {
-  // La fecha de alta no se muestra: solo sirve para que cuenten los recitales posteriores.
   return h(
     'article',
-    { class: `todo-card todo-card--${t.status}`, 'data-id': t.item.id },
-    h('div', { class: 'todo-card__head' }, artistLink(ctx, t.artist.id), chip(t.status === 'cumplido' ? 'Cumplido' : t.status === 'improbable' ? 'Improbable' : 'Pendiente', t.status)),
-    t.artist.status !== 'desconocido' ? h('div', { class: 'muted small' }, STATUS_LABEL[t.artist.status]) : null,
-    t.fulfilledBy ? h('div', { class: 'small' }, '✔ ', h('a', { href: `#/recitales/${t.fulfilledBy.id}` }, `${t.fulfilledBy.title} (${fmtShort(t.fulfilledBy.date)})`), t.auto ? h('span', { class: 'muted' }, ' · vinculado automáticamente') : null) : null,
+    { class: `todo-card todo-card--${t.status}`, 'data-id': t.item.id, title: t.status === 'cumplido' && t.fulfilledBy ? `Cumplido: ${t.fulfilledBy.title}` : undefined },
+    art(artistImage(ctx, t.artist.id)),
+    h('div', { class: 'todo-card__head' }, artistLink(ctx, t.artist.id)),
     t.item.notes ? h('p', { class: 'small' }, t.item.notes) : null,
   );
+}
+
+/**
+ * Imagen de referencia para una banda: la portada de un CD suyo de la Discoteca y, si
+ * no hay, la carátula de un CD suyo en "a buscar". Siempre la miniatura (liviana).
+ */
+function artistImage(ctx: ViewCtx, artistId: ID): Media | undefined {
+  const own = ctx.index.artists.get(artistId)?.cds.find((c) => c.images.front)?.images.front;
+  return own ?? ctx.data.wishlist.find((w) => w.artistId === artistId && w.cover)?.cover;
+}
+
+/** Fondo decorativo de la ficha: ocupa el costado derecho y se desvanece hacia el texto. */
+function art(m: Media | undefined) {
+  return m ? h('img', { class: 'card-art', src: mediaUrl(m.thumb ?? m.src), alt: '', loading: 'lazy', decoding: 'async', draggable: false }) : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -230,6 +247,7 @@ function row(ctx: ViewCtx, w: WishResolved) {
   return h(
     'li',
     { class: `wish__row${w.got ? ' wish__row--got' : ''}`, 'data-id': w.item.id },
+    art(w.item.cover ?? w.got?.images.front ?? artistImage(ctx, w.artist.id)),
     h('div', { class: 'wish__main' }, h('strong', null, artistLink(ctx, w.artist.id)), h('span', { class: 'wish__title' }, w.item.title, w.item.year ? h('span', { class: 'muted' }, ` (${w.item.year})`) : null)),
     extra ? h('div', { class: 'wish__extra muted small' }, extra) : null,
     w.got ? h('div', { class: 'small' }, '✔ ', h('a', { href: `#/cds/${w.got.id}` }, 'Ya lo tenés')) : null,

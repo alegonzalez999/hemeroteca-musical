@@ -200,6 +200,8 @@ export interface WishCd {
   notes?: string;
   /** Vínculo manual con el CD de la colección, si el título no coincide. */
   cdId?: ID;
+  /** Carátula de referencia. Al comprarlo se reusa como portada del CD en la Discoteca. */
+  cover?: Media;
 }
 
 export interface Dataset {

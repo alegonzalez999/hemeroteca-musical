@@ -66,7 +66,7 @@ export function editorView(appCtx: ViewCtx, query: URLSearchParams): HTMLElement
 
   const form =
     kind === 'cd'
-      ? cdForm(ctx, ctx.data.cds.find((c) => c.id === editId))
+      ? cdForm(ctx, ctx.data.cds.find((c) => c.id === editId), ctx.data.wishlist.find((w) => w.id === query.get('desde')))
       : kind === 'todo'
         ? todoForm(ctx, ctx.data.todo.find((t) => t.id === editId))
         : kind === 'buscar'
@@ -228,8 +228,9 @@ async function submitChanges(form: HTMLFormElement, msg: HTMLElement, build: (pr
 // Disco
 // ---------------------------------------------------------------------------
 
-function cdForm(ctx: ViewCtx, cd?: Cd): HTMLFormElement {
-  const front = singleImageField('cds', cd?.images.front, 'Portada');
+/** `from`: CD a buscar que se acaba de comprar. Precarga sus datos y reusa su carátula. */
+function cdForm(ctx: ViewCtx, cd?: Cd, from?: WishCd): HTMLFormElement {
+  const front = singleImageField('cds', cd?.images.front ?? from?.cover, 'Portada');
   const back = singleImageField('cds', cd?.images.back, 'Contratapa');
   const { msg, bar } = actions(
     cd
@@ -248,14 +249,14 @@ function cdForm(ctx: ViewCtx, cd?: Cd): HTMLFormElement {
     h(
       'fieldset',
       null,
-      h('legend', null, cd ? `Editando “${cd.title}”` : 'Disco nuevo'),
-      field('Artista', input('artist', cd ? artistName(ctx, cd.artistId) : '', { list: 'ed-artists', required: true, autocomplete: 'off' }), { hint: 'Si no existe, se crea.' }),
-      field('Título', input('title', cd?.title, { required: true })),
-      field('Año de edición', input('year', cd?.year, { type: 'number', min: 1900, max: 2100, required: true })),
+      h('legend', null, cd ? `Editando “${cd.title}”` : from ? `Lo compraste: “${from.title}”` : 'Disco nuevo'),
+      field('Artista', input('artist', cd ? artistName(ctx, cd.artistId) : from ? artistName(ctx, from.artistId) : '', { list: 'ed-artists', required: true, autocomplete: 'off' }), { hint: 'Si no existe, se crea.' }),
+      field('Título', input('title', cd?.title ?? from?.title, { required: true }), from ? { hint: 'Dejalo igual para que salga solo de “CDs a buscar”.' } : {}),
+      field('Año de edición', input('year', cd?.year ?? from?.year, { type: 'number', min: 1900, max: 2100, required: true })),
       field('Formato', select('format', FORMATS, cd?.format)),
       field('Sello', input('label', cd?.label)),
       field('Nº de catálogo', input('catalogNumber', cd?.catalogNumber)),
-      field('Edición', input('edition', cd?.edition, { placeholder: 'Ej: reedición 2014, digipak' })),
+      field('Edición', input('edition', cd?.edition ?? from?.edition, { placeholder: 'Ej: reedición 2014, digipak' })),
       field('Origen', input('origin', cd?.origin, { placeholder: 'Dónde o cómo lo conseguiste' })),
       field('Fecha en que lo conseguiste', input('acquiredAt', cd?.acquiredAt, { type: 'date' }), { hint: 'Sirve para detectar descubrimientos tardíos.' }),
       field('Tracklist', textarea('tracklist', cd ? formatTracklist(cd.tracklist) : '', 8), { wide: true, hint: 'Un tema por línea. Ej: “1. Hot Thoughts 3:44”' }),
@@ -295,6 +296,8 @@ function cdForm(ctx: ViewCtx, cd?: Cd): HTMLFormElement {
       });
       // Imágenes al final: solo se suben si todo lo demás validó.
       const images: Cd['images'] = { ...cd?.images };
+      // Si viene de "CDs a buscar", el vínculo manual garantiza que salga de la lista aunque cambies el título.
+      const linkWish = from && !from.cdId ? [{ ...from, cdId: record.id }] : [];
       const f = await front.collect(record.id, progress);
       const b = await back.collect(record.id, progress);
       if (f) images.front = f;
@@ -302,7 +305,7 @@ function cdForm(ctx: ViewCtx, cd?: Cd): HTMLFormElement {
       if (b) images.back = b;
       else delete images.back;
       record.images = images; // compact() no debe sacar el objeto de imágenes
-      return { changes: { upsert: { ...(created.length ? { artists: created } : {}), cds: [record] } }, goTo: `#/cds/${record.id}` };
+      return { changes: { upsert: { ...(created.length ? { artists: created } : {}), cds: [record], ...(linkWish.length ? { wishlist: linkWish } : {}) } }, goTo: `#/cds/${record.id}` };
     });
   });
   return form;
@@ -403,6 +406,7 @@ const WISH_PRIORITIES = Object.entries(WISH_PRIORITY_LABEL) as [TodoPriority, st
  * título. Si el título no coincide (otra edición, un compilado), se vincula a mano.
  */
 function wishForm(ctx: ViewCtx, item?: WishCd): HTMLFormElement {
+  const cover = singleImageField('wishlist', item?.cover, 'Carátula');
   const cds = [...ctx.data.cds].sort((a, b) => artistName(ctx, a.artistId).localeCompare(artistName(ctx, b.artistId)) || a.title.localeCompare(b.title));
   const { msg, bar } = actions(
     item
@@ -435,12 +439,22 @@ function wishForm(ctx: ViewCtx, item?: WishCd): HTMLFormElement {
         { wide: true, hint: 'Vinculalo a mano solo si el título de tu CD no coincide.' },
       ),
     ),
+    h(
+      'fieldset',
+      null,
+      h('legend', null, 'Carátula'),
+      group('Carátula', cover.el),
+      h('p', { class: 'muted small' }, 'Sirve de referencia en la lista y, cuando lo compres, pasa como portada a la Discoteca.'),
+    ),
+    item && !item.cdId
+      ? h('p', null, h('a', { class: 'btn', href: `#/editar?tipo=cd&desde=${encodeURIComponent(item.id)}` }, '✔ Lo compré: pasarlo a la Discoteca'))
+      : null,
     bar,
   );
 
   form.addEventListener('submit', (e) => {
     e.preventDefault();
-    submitChanges(form, msg, async () => {
+    submitChanges(form, msg, async (progress) => {
       const created: Artist[] = [];
       const taken = allIds(ctx);
       const name = val(form, 'artist');
@@ -457,6 +471,8 @@ function wishForm(ctx: ViewCtx, item?: WishCd): HTMLFormElement {
         notes: val(form, 'notes'),
         cdId: val(form, 'cdId'),
       });
+      const img = await cover.collect(record.id, progress);
+      if (img) record.cover = img;
       return { changes: { upsert: { ...(created.length ? { artists: created } : {}), wishlist: [record] } }, goTo: '#/todo?ver=cds' };
     });
   });

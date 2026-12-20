@@ -18,7 +18,7 @@ import type { CoverChoice } from './videoFields';
  *    queda en R2 (es barato y permite deshacer restaurando el respaldo de history/).
  */
 
-type Collection = 'events' | 'cds' | 'venues';
+type Collection = 'events' | 'cds' | 'venues' | 'wishlist';
 export type Progress = (text: string) => void;
 
 interface Pending {
