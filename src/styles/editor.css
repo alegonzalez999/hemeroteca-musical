@@ -107,3 +107,5 @@
 .frame-picker__bar { display: flex; gap: 0.5rem; align-items: center; }
 .frame-picker__range { flex: 1; accent-color: var(--accent); }
 .frame-picker__time { font-family: var(--font-mono); font-size: 0.85rem; min-width: 4.5ch; text-align: right; color: var(--muted); }
+.ed-tool { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 0.7rem 0.9rem; margin-bottom: 1rem; border: 1px dashed var(--line); border-radius: var(--radius); }
+.ed-tool p { flex: 1 1 260px; margin: 0; }
