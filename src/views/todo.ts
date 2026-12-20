@@ -2,7 +2,7 @@ import { h } from '../dom';
 import { PRIORITY_LABEL, STATUS_LABEL, type TodoPriority } from '../data/schema';
 import type { TodoResolved } from '../engine/crossref';
 import { fmtShort } from '../util';
-import { artistLink, chip, pageHead, type ViewCtx } from './shared';
+import { artistLink, chip, editorOnly, pageHead, type ViewCtx } from './shared';
 
 const state = { showDone: true };
 const ORDER: TodoPriority[] = ['antes-de-morir', 'me-gustaria', 'si-se-da'];
@@ -24,7 +24,12 @@ export function todoView(ctx: ViewCtx): HTMLElement {
     'div',
     null,
     pageHead('To-Do', `${done} de ${ctx.index.todo.length} cumplidos. Un ítem pasa a “cumplido” solo cuando cargás un recital donde viste a la banda.`),
-    h('div', { class: 'filters' }, h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: state.showDone, onchange: (e: Event) => ((state.showDone = (e.target as HTMLInputElement).checked), render()) }), 'Mostrar cumplidos')),
+    h(
+      'div',
+      { class: 'filters' },
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: state.showDone, onchange: (e: Event) => ((state.showDone = (e.target as HTMLInputElement).checked), render()) }), 'Mostrar cumplidos'),
+      editorOnly('#/editar?tipo=todo', '+ Agregar pendiente', 'btn--primary'),
+    ),
     cols,
   );
 }
@@ -39,5 +44,6 @@ function card(ctx: ViewCtx, t: TodoResolved) {
     h('div', { class: 'muted small' }, STATUS_LABEL[t.artist.status], ` · anotado ${fmtShort(t.item.addedAt)}`),
     t.fulfilledBy ? h('div', { class: 'small' }, '✔ ', h('a', { href: `#/recitales/${t.fulfilledBy.id}` }, `${t.fulfilledBy.title} (${fmtShort(t.fulfilledBy.date)})`), t.auto ? h('span', { class: 'muted' }, ' · vinculado automáticamente') : null) : null,
     t.item.notes ? h('p', { class: 'small' }, t.item.notes) : null,
+    editorOnly(`#/editar?tipo=todo&id=${encodeURIComponent(t.item.id)}`, '✎ Editar'),
   );
 }

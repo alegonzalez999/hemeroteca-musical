@@ -1,7 +1,7 @@
 import { h } from '../dom';
 import type { ChangeSet } from '../data/changes';
-import type { Artist, Cd, CdFormat, EventType, LineupSlot, LiveEvent, Photo, SlotStatus, Ticket, TicketKind, Venue, VenueKind, Video } from '../data/schema';
-import { COVER_TICKET, SLOT_LABEL, TICKET_LABEL } from '../data/schema';
+import type { Artist, ArtistStatus, Cd, CdFormat, EventType, LineupSlot, LiveEvent, Photo, SlotStatus, Ticket, TicketKind, TodoItem, TodoPriority, Venue, VenueKind, Video } from '../data/schema';
+import { COVER_TICKET, PRIORITY_LABEL, SLOT_LABEL, STATUS_LABEL, TICKET_LABEL } from '../data/schema';
 import { coverField } from '../editor/coverField';
 import { newVideoId, videosField } from '../editor/videoFields';
 import { coverOptions } from '../engine/cover';
@@ -14,7 +14,7 @@ import { norm } from '../util';
 import { pageHead, type ViewCtx } from './shared';
 
 /**
- * Editor de recitales/festivales y discos.
+ * Editor de recitales/festivales, discos y pendientes (To-Do).
  *
  * Estado: cada formulario es DOM nativo (inputs con `name`) y se lee recién al
  * guardar. No hay store intermedio: menos código y nada que sincronizar.
@@ -28,7 +28,7 @@ import { pageHead, type ViewCtx } from './shared';
  * sigue estando `npm run media`, que comprime en la compu y es más rápido.
  */
 
-type Kind = 'evento' | 'cd';
+type Kind = 'evento' | 'cd' | 'todo';
 
 const FORMATS: CdFormat[] = ['CD', 'CD+DVD', '2xCD', 'Box', 'Single'];
 const VENUE_KINDS: VenueKind[] = ['club', 'teatro', 'estadio', 'predio', 'otro'];
@@ -38,7 +38,8 @@ export function editorView(appCtx: ViewCtx, query: URLSearchParams): HTMLElement
   // En Cloudflare con R2 todavía vacío la app muestra el ejemplo, pero lo primero que
   // guardes arranca un archivo nuevo: el editor no debe ofrecer artistas/venues del ejemplo.
   const ctx = appCtx.source === 'sample' && import.meta.env.VITE_DATA_SOURCE === 'api' ? emptyCtx() : appCtx;
-  const kind: Kind = query.get('tipo') === 'cd' ? 'cd' : 'evento';
+  const tipo = query.get('tipo');
+  const kind: Kind = tipo === 'cd' || tipo === 'todo' ? tipo : 'evento';
   const editId = query.get('id') ?? '';
 
   const status = h('div', { class: 'ed-session', role: 'status' }, 'Verificando sesión…');
@@ -50,16 +51,23 @@ export function editorView(appCtx: ViewCtx, query: URLSearchParams): HTMLElement
   const existing =
     kind === 'cd'
       ? [...ctx.data.cds].sort((a, b) => a.title.localeCompare(b.title)).map((c) => [c.id, `${artistName(ctx, c.artistId)} — ${c.title} (${c.year})`])
-      : [...ctx.data.events].sort((a, b) => b.date.localeCompare(a.date)).map((e) => [e.id, `${e.date} · ${e.title}`]);
+      : kind === 'todo'
+        ? ctx.data.todo.map((t) => [t.id, `${artistName(ctx, t.artistId)} · ${PRIORITY_LABEL[t.priority]}`]).sort((a, b) => a[1].localeCompare(b[1]))
+        : [...ctx.data.events].sort((a, b) => b.date.localeCompare(a.date)).map((e) => [e.id, `${e.date} · ${e.title}`]);
 
   const picker = h(
     'select',
     { 'aria-label': 'Editar uno existente', onchange: (e: Event) => go(`#/editar?tipo=${kind}${(e.target as HTMLSelectElement).value ? '&id=' + encodeURIComponent((e.target as HTMLSelectElement).value) : ''}`) },
-    h('option', { value: '' }, kind === 'cd' ? '➕ Disco nuevo' : '➕ Recital o festival nuevo'),
+    h('option', { value: '' }, { cd: '➕ Disco nuevo', todo: '➕ Pendiente nuevo', evento: '➕ Recital o festival nuevo' }[kind]),
     existing.map(([id, label]) => h('option', { value: id, selected: id === editId }, label)),
   );
 
-  const form = kind === 'cd' ? cdForm(ctx, ctx.data.cds.find((c) => c.id === editId)) : eventForm(ctx, ctx.data.events.find((e) => e.id === editId));
+  const form =
+    kind === 'cd'
+      ? cdForm(ctx, ctx.data.cds.find((c) => c.id === editId))
+      : kind === 'todo'
+        ? todoForm(ctx, ctx.data.todo.find((t) => t.id === editId))
+        : eventForm(ctx, ctx.data.events.find((e) => e.id === editId));
   body.append(h('div', { class: 'ed-picker' }, picker), form);
 
   getSession().then((s) => renderSession(status, form, s));
@@ -69,7 +77,7 @@ export function editorView(appCtx: ViewCtx, query: URLSearchParams): HTMLElement
     { class: 'editor' },
     pageHead('Cargar y editar', 'Los cambios se validan contra todo el archivo antes de guardarse. Cada guardado deja una copia de respaldo.'),
     status,
-    h('nav', { class: 'tabs', role: 'tablist' }, tab('evento', 'Recital / festival'), tab('cd', 'Disco')),
+    h('nav', { class: 'tabs', role: 'tablist' }, tab('evento', 'Recital / festival'), tab('cd', 'Disco'), tab('todo', 'To-Do')),
     body,
   );
 }
@@ -291,6 +299,90 @@ function cdForm(ctx: ViewCtx, cd?: Cd): HTMLFormElement {
       else delete images.back;
       record.images = images; // compact() no debe sacar el objeto de imágenes
       return { changes: { upsert: { ...(created.length ? { artists: created } : {}), cds: [record] } }, goTo: `#/cds/${record.id}` };
+    });
+  });
+  return form;
+}
+
+// ---------------------------------------------------------------------------
+// Pendiente (To-Do)
+// ---------------------------------------------------------------------------
+
+const PRIORITIES = Object.entries(PRIORITY_LABEL) as [TodoPriority, string][];
+const ARTIST_STATUSES = Object.entries(STATUS_LABEL) as [ArtistStatus, string][];
+const AUTO = '';
+
+/** Fecha local (no UTC) en ISO: a las 22 h en Argentina `toISOString()` ya da mañana. */
+function today(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/**
+ * Un pendiente por banda (lo exige validate.ts). El "cumplido" lo calcula el motor de
+ * cruces con el primer recital visto después de `addedAt`; el vínculo manual es solo
+ * para forzar uno distinto. El estado de actividad vive en el artista, no en el ítem:
+ * si se cambia acá, se guarda en el artista (y se ve también en su página).
+ */
+function todoForm(ctx: ViewCtx, item?: TodoItem): HTMLFormElement {
+  const artist = item ? ctx.data.artists.find((a) => a.id === item.artistId) : undefined;
+  const events = [...ctx.data.events].sort((a, b) => b.date.localeCompare(a.date));
+  const { msg, bar } = actions(
+    item
+      ? async () => {
+          await saveChanges({ delete: { todo: [item.id] } });
+          location.hash = '#/todo';
+          location.reload();
+        }
+      : undefined,
+  );
+
+  const form = h(
+    'form',
+    { class: 'ed-form' },
+    artistDatalist(ctx),
+    h(
+      'fieldset',
+      null,
+      h('legend', null, item ? `Editando pendiente: ${artistName(ctx, item.artistId)}` : 'Pendiente nuevo'),
+      field('Banda / artista', input('artist', item ? artistName(ctx, item.artistId) : '', { list: 'ed-artists', required: true, autocomplete: 'off' }), { hint: 'Si no existe, se crea.' }),
+      field('Prioridad', select('priority', PRIORITIES, item?.priority ?? 'me-gustaria')),
+      field('Estado de la banda', select('artistStatus', ARTIST_STATUSES, artist?.status ?? 'desconocido'), { hint: 'Se guarda en la ficha del artista.' }),
+      field('Anotado el', input('addedAt', item?.addedAt ?? today(), { type: 'date', required: true }), { hint: 'Solo cuentan como “cumplido” los recitales posteriores a esta fecha.' }),
+      field(
+        'Cumplido con',
+        select('fulfilledBy', [[AUTO, 'Automático (primer recital donde la vi)'], ...events.map((e): [string, string] => [e.id, `${e.date} · ${e.title}`])], item?.fulfilledByEventId ?? AUTO),
+        { wide: true, hint: 'Dejalo en automático salvo que quieras vincular un recital puntual.' },
+      ),
+      field('Notas', textarea('notes', item?.notes), { wide: true }),
+    ),
+    bar,
+  );
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    submitChanges(form, msg, async () => {
+      const created: Artist[] = [];
+      const taken = allIds(ctx);
+      const name = val(form, 'artist');
+      const artistId = resolveArtist(ctx, name, created, taken);
+      const dup = ctx.data.todo.find((t) => t.artistId === artistId && t.id !== item?.id);
+      if (dup) throw new Error(`${artistName(ctx, artistId)} ya está en el To-Do. Editá ese pendiente en vez de crear otro.`);
+
+      const status = val(form, 'artistStatus') as ArtistStatus;
+      const artists: Artist[] = created.map((a) => ({ ...a, status }));
+      const current = ctx.data.artists.find((a) => a.id === artistId);
+      if (current && current.status !== status) artists.push({ ...current, status });
+
+      const record: TodoItem = compact({
+        id: item?.id ?? uniqueId('todo', name, taken),
+        artistId,
+        priority: val(form, 'priority') as TodoPriority,
+        addedAt: val(form, 'addedAt'),
+        notes: val(form, 'notes'),
+        fulfilledByEventId: val(form, 'fulfilledBy'),
+      });
+      return { changes: { upsert: { ...(artists.length ? { artists } : {}), todo: [record] } }, goTo: '#/todo' };
     });
   });
   return form;
