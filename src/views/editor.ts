@@ -1,5 +1,6 @@
 import '../styles/editor.css';
 import { externalCoversPanel } from '../editor/externalCovers';
+import { ticketBatchPanel } from '../editor/ticketBatch';
 import { h } from '../dom';
 import type { ChangeSet } from '../data/changes';
 import type { Artist, ArtistStatus, Cd, CdFormat, EventType, LineupSlot, LiveEvent, Photo, SlotStatus, Ticket, TicketKind, TodoItem, TodoPriority, Venue, VenueKind, Video, WishCd } from '../data/schema';
@@ -74,7 +75,7 @@ export function editorView(appCtx: ViewCtx, query: URLSearchParams): HTMLElement
         : kind === 'buscar'
           ? wishForm(ctx, ctx.data.wishlist.find((w) => w.id === editId))
           : eventForm(ctx, ctx.data.events.find((e) => e.id === editId));
-  body.append(kind === 'cd' ? externalCoversPanel(ctx) ?? '' : '', h('div', { class: 'ed-picker' }, picker), form);
+  body.append((kind === 'cd' ? externalCoversPanel(ctx) : kind === 'evento' ? ticketBatchPanel(ctx) : null) ?? '', h('div', { class: 'ed-picker' }, picker), form);
 
   getSession().then((s) => renderSession(status, form, s));
 
